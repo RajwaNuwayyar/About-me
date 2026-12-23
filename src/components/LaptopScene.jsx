@@ -1,5 +1,5 @@
 import React from 'react';
-import { assetUrl, handleImageError } from '../data/portfolio';
+import { thumbUrl, handleImageError } from '../data/portfolio';
 
 function handlePropKeyDown(e, key, onOpenModal) {
   if (e.key === 'Enter' || e.key === ' ') {
@@ -24,7 +24,7 @@ export function LaptopScene({ onOpenModal, termTypedRef, termOutputRef }) {
               <div className="os-menu-left">
                 <span className="os-avatar-chip">
                   <img
-                    src={assetUrl('Saya.png')}
+                    src={thumbUrl('Saya.png')}
                     alt="Rajwa Nuwayyar Saif Lawahidz"
                     onError={(e) => handleImageError(e, 'avatar')}
                   />
@@ -82,7 +82,7 @@ export function LaptopScene({ onOpenModal, termTypedRef, termOutputRef }) {
                 </div>
                 <div className="os-win-body">
                   <img
-                    src={assetUrl('MAN 2 DashBoard.PNG')}
+                    src={thumbUrl('MAN 2 DashBoard.PNG')}
                     alt="MAN 2 Surakarta School Correspondence Management Dashboard"
                     onError={(e) => handleImageError(e, 'project-man2')}
                   />
@@ -117,7 +117,7 @@ export function LaptopScene({ onOpenModal, termTypedRef, termOutputRef }) {
                 </div>
                 <div className="os-win-body">
                   <img
-                    src={assetUrl('Web Ahmad Listrik.PNG')}
+                    src={thumbUrl('Web Ahmad Listrik.PNG')}
                     alt="Ahmad Computer Automated WhatsApp Repair Monitoring System"
                     onError={(e) => handleImageError(e, 'project-ahmad')}
                   />
@@ -161,7 +161,7 @@ export function LaptopScene({ onOpenModal, termTypedRef, termOutputRef }) {
                     <div className="yb-hero">
                       <img
                         className="yb-logo"
-                        src={assetUrl('LOGO YOK BAGUN.ID.png')}
+                        src={thumbUrl('LOGO YOK BAGUN.ID.png')}
                         alt="YOKBANGUN.ID Gold Architectural Logo"
                         onError={(e) => handleImageError(e, 'logo-yokbangun')}
                       />

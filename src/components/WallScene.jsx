@@ -1,5 +1,5 @@
 import React from 'react';
-import { assetUrl, handleImageError } from '../data/portfolio';
+import { assetUrl, thumbUrl, handleImageError } from '../data/portfolio';
 
 function handleModalKeyDown(e, key, onOpenModal) {
   if (e.key === 'Enter' || e.key === ' ') {
@@ -470,7 +470,7 @@ export function WallScene({
                 <g clipPath="url(#cert-clip)">
                   <rect x="590" y="2020" width="146" height="196" fill="#EFE7D6" />
                   <image
-                    href={assetUrl('Depan Sertifikat.jpg')}
+                    href={thumbUrl('Depan Sertifikat.jpg')}
                     x="590"
                     y="2020"
                     width="146"
@@ -531,7 +531,7 @@ export function WallScene({
                 >
                   <rect className="prop-frame" x="0" y="0" width="94" height="106" rx="3" fill="#1C2026" stroke="#373E49" strokeWidth="1.5" />
                   <image
-                    href={assetUrl('LOGO YOK BAGUN.ID.png')}
+                    href={thumbUrl('LOGO YOK BAGUN.ID.png')}
                     x="12"
                     y="10"
                     width="70"
@@ -558,7 +558,7 @@ export function WallScene({
                 >
                   <rect className="prop-frame" x="0" y="0" width="94" height="106" rx="3" fill="#333457" stroke="#252643" strokeWidth="1.5" />
                   <image
-                    href={assetUrl('LOGO Karamel.id.jpg')}
+                    href={thumbUrl('LOGO Karamel.id.jpg')}
                     x="12"
                     y="12"
                     width="70"

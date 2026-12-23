@@ -10,6 +10,7 @@ import { useViewportResize } from './hooks/useViewportResize';
 import { IntroScene } from './components/IntroScene';
 import { StudioScene } from './components/StudioScene';
 import { WallScene } from './components/WallScene';
+import { MobileWallActs } from './components/MobileWallActs';
 import { LaptopScene } from './components/LaptopScene';
 import { FinaleScene } from './components/FinaleScene';
 import { SubtitleBar } from './components/SubtitleBar';
@@ -25,6 +26,15 @@ if (ScrollTrigger && typeof ScrollTrigger.config === 'function') {
   ScrollTrigger.config({ ignoreMobileResize: true });
 }
 
+const SCENE_GROUNDS = [
+  { max: 0.08, color: '#7da6b3' }, // Act 1 sky-teal
+  { max: 0.17, color: '#2d4555' }, // Act 2 blueprint slate
+  { max: 0.61, color: '#efe8dc' }, // Acts 2 color, 3 studio, 4 horizon/bookshelf, 5 day lounge
+  { max: 0.72, color: '#282a34' }, // Act 5 twilight lounge
+  { max: 0.88, color: '#0a111d' }, // Act 6 Laptop OS
+  { max: 1.01, color: '#0a0a0a' }, // Act 7 matte-black finale
+];
+
 function clamp(v, min, max) {
   return Math.min(max, Math.max(min, v));
 }
@@ -36,25 +46,8 @@ function applyCamera(el, cam) {
   gsap.set(el, { x: tx, y: ty, scale: cam.scale, force3D: true });
 }
 
-function computeCameraProfile(vw, vh, conditions) {
-  const { isMobilePortrait, isMobileLandscape } = conditions;
+function computeDesktopCameraProfile(vw, vh, isMobileLandscape) {
   const containScale = Math.min(vw / 1600, vh / 900);
-
-  if (isMobilePortrait) {
-    // Dedicated portrait framing: zero cropped edges on 360px–430px phones
-    return {
-      deskZoomScale: Math.min((vw * 0.88) / 360, (vh * 0.44) / 340),
-      studioFullScale: (vw * 0.94) / 1180,
-      horizonStartCx: 836,
-      horizonFullBleedScale: Math.min(Math.max(vw / 544, vh / 306) * 1.04, 3.15),
-      wallShelfScale: (vw * 0.94) / 960,
-      bookshelfScale: (vw * 0.95) / 1040,
-      loungeCx: 740,
-      loungeScale: (vw * 0.96) / 1100,
-      // Cap laptop zoom scale on mobile to avoid excessive iOS Safari GPU tile allocation
-      laptopZoomScale: Math.min((vw * 0.92) / 256, 1.85),
-    };
-  }
 
   if (isMobileLandscape) {
     return {
@@ -70,7 +63,7 @@ function computeCameraProfile(vw, vh, conditions) {
     };
   }
 
-  // Tablet & Desktop — preserve exact approved Phase 1/2 framing
+  // Tablet & Desktop — exact approved Phase 1/2 framing (100% untouched)
   const wallFullScale = Math.max(containScale * 1.04, vh / 900);
   const targetScreenW = Math.min(vw * 0.92, 1140);
   const targetScreenH = Math.min(vh * 0.76, 650);
@@ -101,6 +94,7 @@ export default function App() {
   const activeSubIndexRef = useRef(-1);
   const lastTypedLenRef = useRef(-1);
   const lastOutputShownRef = useRef(false);
+  const lastGroundColorRef = useRef('');
   const bookTooltipVisibleRef = useRef(false);
   const toastTimerRef = useRef(null);
 
@@ -109,6 +103,8 @@ export default function App() {
   const [toast, setToast] = useState({ message: 'Email copied to clipboard', visible: false });
 
   const { viewport, reducedMotion, isCoarsePointer } = useViewportResize(180);
+  const isMobilePortraitView = viewport.width < 768;
+
   const { scrollToTop } = useLenisScroll({
     paused: Boolean(activeModal),
     reducedMotion,
@@ -181,7 +177,7 @@ export default function App() {
         document.execCommand('copy');
         document.body.removeChild(temp);
       } catch {
-        // Clipboard unavailable — silently fall through to confirmation toast
+        // Clipboard unavailable — silently fall through
       }
       showToast(`Email: ${EMAIL_ADDRESS}`);
     }
@@ -213,15 +209,13 @@ export default function App() {
     () => {
       const runwayEl = runwayRef.current;
       const studioCameraEl = studioCameraRef.current;
-      const wallCameraEl = wallCameraRef.current;
-      if (!runwayEl || !studioCameraEl || !wallCameraEl) return;
+      if (!runwayEl || !studioCameraEl) return;
 
       const sceneIntro = runwayEl.querySelector('#scene-intro');
       const sceneStudio = runwayEl.querySelector('#scene-studio');
-      const sceneWall = runwayEl.querySelector('#scene-wall');
       const sceneLaptop = runwayEl.querySelector('#scene-laptop');
       const sceneFinale = runwayEl.querySelector('#scene-finale');
-      if (!sceneIntro || !sceneStudio || !sceneWall || !sceneLaptop || !sceneFinale) return;
+      if (!sceneIntro || !sceneStudio || !sceneLaptop || !sceneFinale) return;
 
       const subtitleBarEl = subtitleBarRef.current;
       const subtitleTextEl = subtitleTextRef.current;
@@ -241,35 +235,27 @@ export default function App() {
         },
         (context) => {
           const conditions = context.conditions || {};
-          const { isCoarse, isReduced } = conditions;
+          const { isMobilePortrait, isMobileLandscape, isCoarse, isReduced } = conditions;
           const vw = window.innerWidth || viewport.width;
           const vh = window.innerHeight || viewport.height;
-
-          const P = computeCameraProfile(vw, vh, conditions);
-          const studioCam = { cx: 800, cy: 468, scale: P.deskZoomScale };
-          const wallCam = { cx: P.horizonStartCx, cy: 335, scale: P.horizonFullBleedScale };
 
           activeSubIndexRef.current = -1;
           lastTypedLenRef.current = -1;
           lastOutputShownRef.current = false;
+          lastGroundColorRef.current = '';
 
-          const updateInteractiveLayers = (p) => {
-            sceneIntro.style.pointerEvents = p < 0.09 ? 'auto' : 'none';
-            sceneStudio.style.pointerEvents = p >= 0.235 && p < 0.385 ? 'auto' : 'none';
-            sceneWall.style.pointerEvents = p >= 0.445 && p < 0.725 ? 'auto' : 'none';
-            sceneLaptop.style.pointerEvents = p >= 0.735 && p < 0.878 ? 'auto' : 'none';
-            sceneFinale.style.pointerEvents = p >= 0.88 ? 'auto' : 'none';
-
-            // Cull off-screen heavy SVG layers so iOS Safari & Android free GPU tiles immediately
-            sceneIntro.style.visibility = p < 0.12 ? 'visible' : 'hidden';
-            sceneStudio.style.visibility = p >= 0.04 && p < 0.41 ? 'visible' : 'hidden';
-            sceneWall.style.visibility = p >= 0.36 && p < 0.77 ? 'visible' : 'hidden';
-            sceneLaptop.style.visibility = p >= 0.72 && p < 0.89 ? 'visible' : 'hidden';
-            sceneFinale.style.visibility = p >= 0.87 ? 'visible' : 'hidden';
-
-            if ((p < 0.47 || p > 0.575) && bookTooltipVisibleRef.current) {
-              bookTooltipVisibleRef.current = false;
-              setBookTooltip((prev) => ({ ...prev, visible: false }));
+          const syncGroundColor = (p) => {
+            let color = '#0a0a0a';
+            for (let i = 0; i < SCENE_GROUNDS.length; i++) {
+              if (p < SCENE_GROUNDS[i].max) {
+                color = SCENE_GROUNDS[i].color;
+                break;
+              }
+            }
+            if (color !== lastGroundColorRef.current) {
+              lastGroundColorRef.current = color;
+              document.documentElement.style.backgroundColor = color;
+              document.body.style.backgroundColor = color;
             }
           };
 
@@ -277,11 +263,10 @@ export default function App() {
             if (!subtitleBarEl || !subtitleTextEl) return;
 
             if (p < 0.102 || p >= 0.872) {
-              if (activeSubIndexRef.current !== -1) {
-                activeSubIndexRef.current = -1;
-              }
+              activeSubIndexRef.current = -1;
               subtitleBarEl.style.opacity = '0';
-              subtitleBarEl.style.transform = 'translateX(-50%) translateY(8px)';
+              subtitleBarEl.style.visibility = 'hidden';
+              subtitleBarEl.setAttribute('aria-hidden', 'true');
               return;
             }
 
@@ -300,18 +285,25 @@ export default function App() {
               }
             }
 
-            if (foundIdx !== -1) {
-              if (foundIdx !== activeSubIndexRef.current) {
-                activeSubIndexRef.current = foundIdx;
-                subtitleTextEl.textContent = SUBTITLES[foundIdx].text;
-              }
-              const lift = (1 - opacity) * 6;
-              subtitleBarEl.style.opacity = opacity.toFixed(3);
-              subtitleBarEl.style.transform = `translateX(-50%) translateY(${lift.toFixed(1)}px)`;
-            } else {
+            const text = foundIdx !== -1 ? SUBTITLES[foundIdx].text.trim() : '';
+
+            // Strictly hide the ENTIRE pill whenever text is empty or opacity is near zero
+            if (!text || opacity < 0.02) {
               subtitleBarEl.style.opacity = '0';
-              subtitleBarEl.style.transform = 'translateX(-50%) translateY(6px)';
+              subtitleBarEl.style.visibility = 'hidden';
+              subtitleBarEl.setAttribute('aria-hidden', 'true');
+              return;
             }
+
+            if (foundIdx !== activeSubIndexRef.current) {
+              activeSubIndexRef.current = foundIdx;
+              subtitleTextEl.textContent = text;
+            }
+            const lift = (1 - opacity) * 6;
+            subtitleBarEl.style.visibility = 'visible';
+            subtitleBarEl.style.opacity = opacity.toFixed(3);
+            subtitleBarEl.style.transform = `translateX(-50%) translateY(${lift.toFixed(1)}px)`;
+            subtitleBarEl.setAttribute('aria-hidden', 'false');
           };
 
           const updateTerminalScrub = (p) => {
@@ -334,7 +326,7 @@ export default function App() {
             }
           };
 
-          // Defensive SVG stroke initialization (pathLength="1" with safe length guards)
+          // Defensive SVG stroke initialization for Acts 2–3
           const wirePaths = gsap.utils.toArray('#desk-wireframe .wire-path');
           if (wirePaths.length > 0) {
             gsap.set(wirePaths, { strokeDasharray: 1, strokeDashoffset: 1 });
@@ -345,7 +337,7 @@ export default function App() {
           }
           gsap.set('#hello-dot', { opacity: 0, scale: 0.4, transformOrigin: '50% 50%' });
 
-          // Initial scene states
+          // Shared initial states (Acts 1–3, Sky Sweep, Acts 6–7)
           gsap.set(sceneIntro, { opacity: 1 });
           gsap.set('#intro-content', { opacity: 1, y: 0 });
           gsap.set(sceneStudio, { opacity: 0 });
@@ -354,28 +346,28 @@ export default function App() {
           gsap.set('#desk-wireframe', { opacity: 1 });
           gsap.set('#desk-color', { opacity: 0 });
           gsap.set('#studio-surroundings', { opacity: 0 });
-
           gsap.set('#sky-sweep', { opacity: 0, yPercent: 100 });
-          gsap.set(sceneWall, { opacity: 0 });
-          gsap.set('#horizon-clouds-back', { x: -32 });
-          gsap.set('#horizon-clouds-front', { x: 26 });
-          gsap.set('#horizon-balloon', { x: -16, y: 26 });
-          gsap.set('#night-ambient-overlay', { opacity: 0 });
-          gsap.set('#lamp-light-cone', { opacity: 0 });
-          gsap.set('#laptop-table-glow', { opacity: 0 });
-          gsap.set('#lounge-laptop-screen-glow', { opacity: 0.25 });
 
-          gsap.set(sceneLaptop, { opacity: 0 });
-          gsap.set('#win-man2', { opacity: 0, y: 28, scale: 0.94 });
-          gsap.set('#win-ahmad', { opacity: 0, y: 32, scale: 0.94 });
-          gsap.set('#win-yokbangun', { opacity: 0, y: 36, scale: 0.94 });
+          gsap.set(sceneLaptop, { opacity: 0, scale: isMobilePortrait ? 0.9 : 1 });
+          gsap.set('#win-man2', { opacity: 0, y: 24, scale: 0.95 });
+          gsap.set('#win-ahmad', { opacity: 0, y: 28, scale: 0.95 });
+          gsap.set('#win-yokbangun', { opacity: 0, y: 32, scale: 0.95 });
           gsap.set('#terminal-window', { opacity: 0, scale: 0.9, y: 20 });
           gsap.set('#glitch-flash', { opacity: 0 });
           gsap.set(sceneFinale, { opacity: 0 });
           gsap.set('.finale-inner', { opacity: 0, y: 12 });
 
+          // Compute Studio camera scales (boosted ~18% on mobile portrait so studio & Polaroids look crisp)
+          const desktopProfile = computeDesktopCameraProfile(vw, vh, isMobileLandscape);
+          const mobileDeskScale = Math.min((vw * 0.9) / 360, (vh * 0.45) / 340);
+          const mobileStudioScale = Math.min((vw * 1.07) / 1180, (vh * 0.56) / 720);
+
+          const studioCam = {
+            cx: 800,
+            cy: 468,
+            scale: isMobilePortrait ? mobileDeskScale : desktopProfile.deskZoomScale,
+          };
           applyCamera(studioCameraEl, studioCam);
-          applyCamera(wallCameraEl, wallCam);
 
           // Master Timeline spanning exact 0 → 100 timeline units
           const masterTL = gsap.timeline({ defaults: { ease: 'none' } });
@@ -413,7 +405,7 @@ export default function App() {
             {
               cx: 800,
               cy: 465,
-              scale: P.studioFullScale,
+              scale: isMobilePortrait ? mobileStudioScale : desktopProfile.studioFullScale,
               duration: 7.5,
               ease: 'power2.inOut',
               onUpdate: () => applyCamera(studioCameraEl, studioCam),
@@ -429,77 +421,199 @@ export default function App() {
             { yPercent: 0, opacity: 1, duration: 2.6, ease: 'power2.inOut' },
             36.5
           );
-          masterTL.set(sceneWall, { opacity: 1 }, 38.7);
           masterTL.set(sceneStudio, { opacity: 0 }, 38.9);
           masterTL.to('#sky-sweep', { yPercent: -100, opacity: 0, duration: 2.6, ease: 'power2.inOut' }, 39.0);
 
-          // ACT 4 (38 → 54): Golden-Hour Horizon → Match-Cut Pull-Back → Bookshelf Pan
-          masterTL.to('#horizon-clouds-back', { x: 42, duration: 10.5, ease: 'none' }, 38.2);
-          masterTL.to('#horizon-clouds-front', { x: -38, duration: 10.5, ease: 'none' }, 38.2);
-          masterTL.to('#horizon-balloon', { x: 24, y: -34, duration: 10.5, ease: 'sine.inOut' }, 38.2);
+          // ==================================================================
+          // ACTS 4 & 5 BRANCH: GPU-SAFE MOBILE PORTRAIT vs FULL DESKTOP WALL
+          // ==================================================================
+          let updateInteractiveLayers = () => {};
 
-          masterTL.to(
-            wallCam,
-            {
-              cx: 800,
-              cy: 416,
-              scale: P.wallShelfScale,
-              duration: 4.5,
-              ease: 'power2.inOut',
-              onUpdate: () => applyCamera(wallCameraEl, wallCam),
-            },
-            43.0
-          );
+          if (isMobilePortrait) {
+            const mobileWall = runwayEl.querySelector('#scene-mobile-wall');
+            const mHorizon = runwayEl.querySelector('#m-act4-horizon');
+            const mBookshelf = runwayEl.querySelector('#m-act4-bookshelf');
+            const mLounge = runwayEl.querySelector('#m-act5-lounge');
 
-          masterTL.to(
-            wallCam,
-            {
-              cx: 800,
-              cy: 1368,
-              scale: P.bookshelfScale,
-              duration: 4.6,
-              ease: 'power1.inOut',
-              onUpdate: () => applyCamera(wallCameraEl, wallCam),
-            },
-            48.4
-          );
+            if (mobileWall && mHorizon && mBookshelf && mLounge) {
+              gsap.set(mobileWall, { opacity: 0 });
+              gsap.set(mHorizon, { opacity: 1, y: 0 });
+              gsap.set('#m-horizon-card', { scale: 1.24, y: 26 });
+              gsap.set('#m-upper-shelf', { opacity: 0, y: 34 });
+              gsap.set('#m-clouds-back', { x: -24 });
+              gsap.set('#m-clouds-front', { x: 22 });
+              gsap.set('#m-balloon', { x: -12, y: 20 });
 
-          // ACT 5 (54 → 70): Continuous Pan to Cozy Lounge + Day-to-Night Lighting Shift
-          masterTL.to(
-            wallCam,
-            {
-              cx: P.loungeCx,
-              cy: 2385,
-              scale: P.loungeScale,
-              duration: 5.0,
-              ease: 'power1.inOut',
-              onUpdate: () => applyCamera(wallCameraEl, wallCam),
-            },
-            55.0
-          );
+              gsap.set(mBookshelf, { opacity: 0, y: 52 });
+              gsap.set(mLounge, { opacity: 0, y: 52, scale: 1 });
+              gsap.set('#m-night-overlay', { opacity: 0 });
+              gsap.set('#m-lamp-glow', { opacity: 0 });
+              gsap.set('#m-table-glow', { opacity: 0 });
+              gsap.set('#m-laptop-screen-glow', { opacity: 0.32 });
 
-          masterTL.to('#night-ambient-overlay', { opacity: 0.58, duration: 7.4, ease: 'power1.inOut' }, 61.2);
-          masterTL.to('#lamp-light-cone', { opacity: 0.9, duration: 4.8, ease: 'power2.out' }, 63.2);
-          masterTL.to('#lounge-laptop-screen-glow', { opacity: 1, duration: 4.5, ease: 'power2.out' }, 63.6);
-          masterTL.to('#laptop-table-glow', { opacity: 0.85, duration: 4.8, ease: 'power2.out' }, 63.8);
+              masterTL.set(mobileWall, { opacity: 1 }, 38.7);
 
-          // ACT 6 (70 → 88): Zoom-In to Laptop Screen → 3 OS Windows → Terminal Twist
-          masterTL.to(
-            wallCam,
-            {
-              cx: 780,
-              cy: 2487,
-              scale: P.laptopZoomScale,
-              duration: 5.4,
-              ease: 'power2.inOut',
-              onUpdate: () => applyCamera(wallCameraEl, wallCam),
-            },
-            70.0
-          );
+              // Act 4A (38.2 → 48.2): Solo Horizon drift → shrink cleanly into walnut frame + wooden shelf
+              masterTL.to('#m-clouds-back', { x: 30, duration: 9.5, ease: 'none' }, 38.2);
+              masterTL.to('#m-clouds-front', { x: -26, duration: 9.5, ease: 'none' }, 38.2);
+              masterTL.to('#m-balloon', { x: 18, y: -26, duration: 9.5, ease: 'sine.inOut' }, 38.2);
 
-          masterTL.to(sceneLaptop, { opacity: 1, duration: 2.0, ease: 'power1.inOut' }, 73.6);
-          masterTL.set(sceneWall, { opacity: 0 }, 75.7);
+              masterTL.to('#m-horizon-card', { scale: 1, y: 0, duration: 4.2, ease: 'power2.inOut' }, 42.6);
+              masterTL.to('#m-upper-shelf', { opacity: 1, y: 0, duration: 3.4, ease: 'power2.out' }, 43.4);
 
+              // Act 4B (48.4 → 55.2): Smooth vertical glide from shelf to portrait bookshelf
+              masterTL.to(mHorizon, { y: -56, opacity: 0, duration: 3.2, ease: 'power2.inOut' }, 48.4);
+              masterTL.to(mBookshelf, { y: 0, opacity: 1, duration: 3.4, ease: 'power2.out' }, 49.0);
+
+              // Act 5 (55.0 → 70.0): Smooth vertical glide into solid CSS Cozy Lounge + Twilight Shift
+              masterTL.to(mBookshelf, { y: -56, opacity: 0, duration: 3.2, ease: 'power2.inOut' }, 55.0);
+              masterTL.to(mLounge, { y: 0, opacity: 1, duration: 3.4, ease: 'power2.out' }, 55.6);
+
+              masterTL.to('#m-night-overlay', { opacity: 1, duration: 7.0, ease: 'power1.inOut' }, 61.2);
+              masterTL.to('#m-lamp-glow', { opacity: 1, duration: 4.6, ease: 'power2.out' }, 63.0);
+              masterTL.to('#m-laptop-screen-glow', { opacity: 1, duration: 4.4, ease: 'power2.out' }, 63.4);
+              masterTL.to('#m-table-glow', { opacity: 0.9, duration: 4.6, ease: 'power2.out' }, 63.6);
+
+              // Act 5 → Act 6 (70.0 → 75.7): GPU-safe gentle scale (max 1.42) + crisp crossfade to Rajwa OS
+              masterTL.to(mLounge, { scale: 1.42, y: -26, duration: 4.8, ease: 'power2.inOut' }, 70.0);
+              masterTL.to(sceneLaptop, { opacity: 1, scale: 1, duration: 2.2, ease: 'power2.out' }, 73.2);
+              masterTL.to(mobileWall, { opacity: 0, duration: 1.4, ease: 'power1.out' }, 74.2);
+
+              updateInteractiveLayers = (p) => {
+                sceneIntro.style.pointerEvents = p < 0.09 ? 'auto' : 'none';
+                sceneStudio.style.pointerEvents = p >= 0.235 && p < 0.385 ? 'auto' : 'none';
+                mobileWall.style.pointerEvents = p >= 0.435 && p < 0.725 ? 'auto' : 'none';
+                mHorizon.style.pointerEvents = p >= 0.435 && p < 0.49 ? 'auto' : 'none';
+                mBookshelf.style.pointerEvents = p >= 0.49 && p < 0.56 ? 'auto' : 'none';
+                mLounge.style.pointerEvents = p >= 0.56 && p < 0.725 ? 'auto' : 'none';
+                sceneLaptop.style.pointerEvents = p >= 0.735 && p < 0.878 ? 'auto' : 'none';
+                sceneFinale.style.pointerEvents = p >= 0.88 ? 'auto' : 'none';
+
+                sceneIntro.style.visibility = p < 0.12 ? 'visible' : 'hidden';
+                sceneStudio.style.visibility = p >= 0.04 && p < 0.41 ? 'visible' : 'hidden';
+                mobileWall.style.visibility = p >= 0.36 && p < 0.765 ? 'visible' : 'hidden';
+                sceneLaptop.style.visibility = p >= 0.72 && p < 0.89 ? 'visible' : 'hidden';
+                sceneFinale.style.visibility = p >= 0.87 ? 'visible' : 'hidden';
+
+                if ((p < 0.485 || p > 0.565) && bookTooltipVisibleRef.current) {
+                  bookTooltipVisibleRef.current = false;
+                  setBookTooltip((prev) => ({ ...prev, visible: false }));
+                }
+              };
+            }
+          } else {
+            // DESKTOP / TABLET / MOBILE LANDSCAPE — Original Unified Continuous Wall SVG (Untouched!)
+            const sceneWall = runwayEl.querySelector('#scene-wall');
+            const wallCameraEl = wallCameraRef.current;
+
+            if (sceneWall && wallCameraEl) {
+              const wallCam = {
+                cx: desktopProfile.horizonStartCx,
+                cy: 335,
+                scale: desktopProfile.horizonFullBleedScale,
+              };
+              applyCamera(wallCameraEl, wallCam);
+
+              gsap.set(sceneWall, { opacity: 0 });
+              gsap.set('#horizon-clouds-back', { x: -32 });
+              gsap.set('#horizon-clouds-front', { x: 26 });
+              gsap.set('#horizon-balloon', { x: -16, y: 26 });
+              gsap.set('#night-ambient-overlay', { opacity: 0 });
+              gsap.set('#lamp-light-cone', { opacity: 0 });
+              gsap.set('#laptop-table-glow', { opacity: 0 });
+              gsap.set('#lounge-laptop-screen-glow', { opacity: 0.25 });
+
+              masterTL.set(sceneWall, { opacity: 1 }, 38.7);
+
+              // ACT 4 (38 → 54)
+              masterTL.to('#horizon-clouds-back', { x: 42, duration: 10.5, ease: 'none' }, 38.2);
+              masterTL.to('#horizon-clouds-front', { x: -38, duration: 10.5, ease: 'none' }, 38.2);
+              masterTL.to('#horizon-balloon', { x: 24, y: -34, duration: 10.5, ease: 'sine.inOut' }, 38.2);
+
+              masterTL.to(
+                wallCam,
+                {
+                  cx: 800,
+                  cy: 416,
+                  scale: desktopProfile.wallShelfScale,
+                  duration: 4.5,
+                  ease: 'power2.inOut',
+                  onUpdate: () => applyCamera(wallCameraEl, wallCam),
+                },
+                43.0
+              );
+
+              masterTL.to(
+                wallCam,
+                {
+                  cx: 800,
+                  cy: 1368,
+                  scale: desktopProfile.bookshelfScale,
+                  duration: 4.6,
+                  ease: 'power1.inOut',
+                  onUpdate: () => applyCamera(wallCameraEl, wallCam),
+                },
+                48.4
+              );
+
+              // ACT 5 (54 → 70)
+              masterTL.to(
+                wallCam,
+                {
+                  cx: desktopProfile.loungeCx,
+                  cy: 2385,
+                  scale: desktopProfile.loungeScale,
+                  duration: 5.0,
+                  ease: 'power1.inOut',
+                  onUpdate: () => applyCamera(wallCameraEl, wallCam),
+                },
+                55.0
+              );
+
+              masterTL.to('#night-ambient-overlay', { opacity: 0.58, duration: 7.4, ease: 'power1.inOut' }, 61.2);
+              masterTL.to('#lamp-light-cone', { opacity: 0.9, duration: 4.8, ease: 'power2.out' }, 63.2);
+              masterTL.to('#lounge-laptop-screen-glow', { opacity: 1, duration: 4.5, ease: 'power2.out' }, 63.6);
+              masterTL.to('#laptop-table-glow', { opacity: 0.85, duration: 4.8, ease: 'power2.out' }, 63.8);
+
+              // ACT 6 Zoom-In (70 → 75.7)
+              masterTL.to(
+                wallCam,
+                {
+                  cx: 780,
+                  cy: 2487,
+                  scale: desktopProfile.laptopZoomScale,
+                  duration: 5.4,
+                  ease: 'power2.inOut',
+                  onUpdate: () => applyCamera(wallCameraEl, wallCam),
+                },
+                70.0
+              );
+
+              masterTL.to(sceneLaptop, { opacity: 1, duration: 2.0, ease: 'power1.inOut' }, 73.6);
+              masterTL.set(sceneWall, { opacity: 0 }, 75.7);
+
+              updateInteractiveLayers = (p) => {
+                sceneIntro.style.pointerEvents = p < 0.09 ? 'auto' : 'none';
+                sceneStudio.style.pointerEvents = p >= 0.235 && p < 0.385 ? 'auto' : 'none';
+                sceneWall.style.pointerEvents = p >= 0.445 && p < 0.725 ? 'auto' : 'none';
+                sceneLaptop.style.pointerEvents = p >= 0.735 && p < 0.878 ? 'auto' : 'none';
+                sceneFinale.style.pointerEvents = p >= 0.88 ? 'auto' : 'none';
+
+                sceneIntro.style.visibility = p < 0.12 ? 'visible' : 'hidden';
+                sceneStudio.style.visibility = p >= 0.04 && p < 0.41 ? 'visible' : 'hidden';
+                sceneWall.style.visibility = p >= 0.36 && p < 0.77 ? 'visible' : 'hidden';
+                sceneLaptop.style.visibility = p >= 0.72 && p < 0.89 ? 'visible' : 'hidden';
+                sceneFinale.style.visibility = p >= 0.87 ? 'visible' : 'hidden';
+
+                if ((p < 0.47 || p > 0.575) && bookTooltipVisibleRef.current) {
+                  bookTooltipVisibleRef.current = false;
+                  setBookTooltip((prev) => ({ ...prev, visible: false }));
+                }
+              };
+            }
+          }
+
+          // ACT 6 (75.8 → 88.2): Project OS Windows Cascade & Terminal Plot Twist
           masterTL.to('#win-man2', { opacity: 1, y: 0, scale: 1, duration: 2.4, ease: 'power3.out' }, 75.8);
           masterTL.to('#win-ahmad', { opacity: 1, y: 0, scale: 1, duration: 2.4, ease: 'power3.out' }, 78.6);
           masterTL.to('#win-yokbangun', { opacity: 1, y: 0, scale: 1, duration: 2.4, ease: 'power3.out' }, 81.4);
@@ -515,7 +629,7 @@ export default function App() {
           masterTL.to('#glitch-flash', { opacity: 0.18, duration: 0.1 }, 87.99);
           masterTL.to('#glitch-flash', { opacity: 1, duration: 0.12 }, 88.09);
 
-          // ACT 7 (88 → 100): Instant Matte-Black Error Twist & Clean Contact Finale
+          // ACT 7 (88.2 → 100): Instant Matte-Black Error Twist & Clean Contact Finale
           masterTL.set(sceneLaptop, { opacity: 0 }, 88.22);
           masterTL.set(sceneFinale, { opacity: 1 }, 88.22);
           masterTL.to('#glitch-flash', { opacity: 0, duration: 0.28 }, 88.24);
@@ -523,7 +637,6 @@ export default function App() {
 
           masterTL.to({}, { duration: 10.0 }, 90.0);
 
-          // Responsive scrub: crisp native-synced 0.5 on touch devices, velvety 0.9 on desktop
           const trigger = ScrollTrigger.create({
             trigger: runwayEl,
             start: 'top top',
@@ -532,6 +645,7 @@ export default function App() {
             animation: masterTL,
             onUpdate: (self) => {
               const p = self.progress;
+              syncGroundColor(p);
               updateInteractiveLayers(p);
               updateSubtitles(p);
               updateTerminalScrub(p);
@@ -540,6 +654,7 @@ export default function App() {
 
           const syncNow = () => {
             const pNow = trigger.progress;
+            syncGroundColor(pNow);
             updateInteractiveLayers(pNow);
             updateSubtitles(pNow);
             updateTerminalScrub(pNow);
@@ -563,7 +678,7 @@ export default function App() {
     },
     {
       scope: runwayRef,
-      dependencies: [viewport.width, viewport.height, reducedMotion],
+      dependencies: [viewport.width, viewport.height, reducedMotion, isMobilePortraitView],
       revertOnUpdate: true,
     }
   );
@@ -582,14 +697,22 @@ export default function App() {
           {/* Sky Sweep Transition Curtain (Act 3 → Act 4) */}
           <div id="sky-sweep" aria-hidden="true" />
 
-          <WallScene
-            wallCameraRef={wallCameraRef}
-            activeBook={bookTooltip.visible ? bookTooltip.book : null}
-            onOpenModal={openModal}
-            onBookHover={showBookTooltip}
-            onBookLeave={hideBookTooltip}
-            onBookToggle={toggleBookTooltip}
-          />
+          {isMobilePortraitView ? (
+            <MobileWallActs
+              activeBook={bookTooltip.visible ? bookTooltip.book : null}
+              onOpenModal={openModal}
+              onBookToggle={toggleBookTooltip}
+            />
+          ) : (
+            <WallScene
+              wallCameraRef={wallCameraRef}
+              activeBook={bookTooltip.visible ? bookTooltip.book : null}
+              onOpenModal={openModal}
+              onBookHover={showBookTooltip}
+              onBookLeave={hideBookTooltip}
+              onBookToggle={toggleBookTooltip}
+            />
+          )}
 
           <LaptopScene
             onOpenModal={openModal}

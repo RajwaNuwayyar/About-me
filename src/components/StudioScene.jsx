@@ -1,5 +1,5 @@
 import React from 'react';
-import { assetUrl, handleImageError } from '../data/portfolio';
+import { thumbUrl, handleImageError } from '../data/portfolio';
 
 function handlePropKeyDown(e, key, onOpenModal) {
   if (e.key === 'Enter' || e.key === ' ') {
@@ -174,12 +174,13 @@ export function StudioScene({ studioCameraRef, onOpenModal }) {
                 }}
                 onKeyDown={(e) => handlePropKeyDown(e, 'bosse', onOpenModal)}
               >
+                <rect x="-14" y="-12" width="140" height="118" fill="transparent" />
                 <rect x="2" y="5" width="112" height="94" rx="2.5" fill="rgba(20, 30, 44, 0.16)" />
                 <rect className="prop-frame" x="0" y="0" width="112" height="94" rx="2.5" fill="#FBF8F1" stroke="#DFD5C3" strokeWidth="1.2" />
                 <g transform="translate(8, 8)" clipPath="url(#bossePhotoClip)">
                   <rect width="96" height="62" fill="#2A3E52" />
                   <image
-                    href={assetUrl('PKL BOSSE.jpg')}
+                    href={thumbUrl('PKL BOSSE.jpg')}
                     width="96"
                     height="62"
                     preserveAspectRatio="xMidYMid slice"
@@ -270,12 +271,13 @@ export function StudioScene({ studioCameraRef, onOpenModal }) {
                 }}
                 onKeyDown={(e) => handlePropKeyDown(e, 'karamel', onOpenModal)}
               >
+                <rect x="-14" y="-12" width="140" height="118" fill="transparent" />
                 <rect x="2" y="5" width="112" height="94" rx="2.5" fill="rgba(20, 30, 44, 0.16)" />
                 <rect className="prop-frame" x="0" y="0" width="112" height="94" rx="2.5" fill="#FBF8F1" stroke="#DFD5C3" strokeWidth="1.2" />
                 <g transform="translate(8, 8)" clipPath="url(#karamelPhotoClip)">
                   <rect width="96" height="62" fill="#2A3E52" />
                   <image
-                    href={assetUrl('Magang Karamel.id.jpeg')}
+                    href={thumbUrl('Magang Karamel.id.jpeg')}
                     width="96"
                     height="62"
                     preserveAspectRatio="xMidYMid slice"

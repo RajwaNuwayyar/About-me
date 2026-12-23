@@ -15,6 +15,14 @@ export function assetUrl(filename) {
 }
 
 /**
+ * Lightweight downsized copies (public/assets/images/thumbs/) for in-scene props.
+ * Keeps GPU/decoded-image memory small on mobile; lightboxes still use full resolution.
+ */
+export function thumbUrl(filename) {
+  return `${import.meta.env.BASE_URL}assets/images/thumbs/${encodeURIComponent(filename)}`;
+}
+
+/**
  * Clean inline editorial SVG fallback if any image fails to load.
  */
 export function makeFallbackSvg(label) {

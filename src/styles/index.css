@@ -60,16 +60,17 @@
   position: relative;
   width: 100%;
   height: 1020vh;
-  height: 1020svh;
+  height: 1020lvh;
   overflow-x: clip;
 }
 
 #stage {
-  position: sticky;
-  top: 0;
+  position: fixed;
+  inset: 0;
   width: 100%;
   height: 100vh;
-  height: 100svh;
+  height: 100lvh;
+  min-height: 100lvh;
   overflow: hidden;
   overflow-x: clip;
   isolation: isolate;
@@ -80,6 +81,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  min-height: 100lvh;
   overflow: hidden;
 }
 
@@ -88,8 +90,10 @@
    ========================================================================== */
 #scene-intro {
   z-index: 30;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: calc(100lvh - 100dvh);
   background: linear-gradient(175deg, #7ea8b5 0%, #b4d1d8 52%, #e6dfd0 100%);
 }
 
@@ -1102,7 +1106,7 @@
 .subtitle-bar {
   position: fixed;
   left: 50%;
-  bottom: calc(clamp(16px, 3svh, 32px) + env(safe-area-inset-bottom, 0px));
+  bottom: calc(clamp(16px, 3dvh, 32px) + env(safe-area-inset-bottom, 0px));
   z-index: 50;
   transform: translateX(-50%);
   width: max-content;
@@ -1115,6 +1119,7 @@
   -webkit-backdrop-filter: blur(8px);
   pointer-events: none;
   opacity: 0;
+  visibility: hidden;
   will-change: opacity, transform;
 }
 
@@ -1407,17 +1412,792 @@
 }
 
 /* ==========================================================================
+   DEDICATED GPU-SAFE MOBILE PORTRAIT ACTS 4–5 (max-width: 767px)
+   ========================================================================== */
+.m-wall-stage {
+  z-index: 25;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.m-wall-ground {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #f2ece0 0%, #ede4d5 58%, #e5dac7 100%);
+  pointer-events: none;
+}
+
+.m-act-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.m-act-inner {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding:
+    calc(18px + env(safe-area-inset-top, 0px))
+    16px
+    calc(86px + env(safe-area-inset-bottom, 0px));
+}
+
+/* --- Mobile Act 4A: Solo Horizon Frame & Upper Shelf --- */
+.m-horizon-layout {
+  gap: clamp(18px, 3.2dvh, 28px);
+}
+
+.m-horizon-frame {
+  width: min(92vw, 376px);
+  padding: 8px;
+  border-radius: 5px;
+  background: linear-gradient(145deg, #6b4733 0%, #5c3d2e 100%);
+  box-shadow: 0 14px 28px rgba(45, 32, 20, 0.22);
+  transform-origin: center center;
+}
+
+.m-horizon-mat {
+  padding: 10px;
+  background: #f8f4eb;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px #dfd5c3;
+}
+
+.m-horizon-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 1px;
+}
+
+.m-shelf-unit {
+  width: min(94vw, 388px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.m-shelf-props {
+  width: 92%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 6px;
+  margin-bottom: -2px;
+}
+
+.m-prop-boxes {
+  width: clamp(66px, 19vw, 84px);
+  height: auto;
+  flex-shrink: 0;
+}
+
+.m-edu-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 56px;
+  min-height: 66px;
+  padding: 7px 6px 6px;
+  border-radius: 4px;
+  background: #faf6ec;
+  border: 1.5px solid #d1c4ad;
+  box-shadow: 0 4px 10px rgba(45, 32, 20, 0.14);
+  transform: rotate(-4deg);
+  cursor: pointer;
+  touch-action: manipulation;
+  flex-shrink: 0;
+}
+
+.m-edu-card:focus-visible {
+  outline: 2px solid var(--amber-accent);
+  outline-offset: 2px;
+}
+
+.m-edu-card-line {
+  width: 30px;
+  height: 2px;
+  border-radius: 1px;
+  background: #94a3b8;
+}
+
+.m-edu-card-year {
+  font-family: var(--font-mono);
+  font-size: 0.54rem;
+  font-weight: 500;
+  color: #475569;
+  letter-spacing: 0.02em;
+}
+
+.m-prop-rover {
+  width: clamp(72px, 21vw, 90px);
+  height: auto;
+  flex-shrink: 0;
+}
+
+.m-prop-succulent {
+  width: clamp(38px, 11vw, 48px);
+  height: auto;
+  flex-shrink: 0;
+}
+
+.m-shelf-plank {
+  width: 100%;
+  height: 15px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #7f553e 0%, #65422f 68%, #4b3122 100%);
+  box-shadow: 0 8px 14px rgba(45, 32, 20, 0.22);
+}
+
+.m-shelf-brackets {
+  width: 78%;
+  display: flex;
+  justify-content: space-between;
+}
+
+.m-shelf-brackets span {
+  width: 8px;
+  height: 20px;
+  border-radius: 0 0 2px 2px;
+  background: #463024;
+}
+
+/* --- Mobile Act 4B: Portrait-Fitted Walnut Bookshelf --- */
+.m-bookshelf-layout {
+  gap: 12px;
+}
+
+.m-cabinet {
+  width: min(94vw, 384px);
+  padding: 12px 12px 0;
+  border-radius: 8px;
+  background: linear-gradient(160deg, #724c37 0%, #5c3c2a 100%);
+  border: 2px solid #4e3222;
+  box-shadow: 0 18px 34px rgba(42, 27, 18, 0.26);
+  position: relative;
+}
+
+.m-shelf-bay {
+  background: #3f271c;
+  border-radius: 3px;
+  padding: 12px 8px 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  box-shadow: inset 0 6px 12px rgba(0, 0, 0, 0.28);
+}
+
+.m-shelf-bay--hero {
+  min-height: clamp(162px, 24dvh, 198px);
+}
+
+.m-hero-book {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  flex: 1 1 0;
+  min-width: 52px;
+  max-width: 66px;
+  height: clamp(144px, 21dvh, 178px);
+  padding: 10px 4px;
+  border-radius: 4px 4px 1px 1px;
+  border: 1.5px solid rgba(0, 0, 0, 0.28);
+  box-shadow: inset 4px 0 0 rgba(255, 255, 255, 0.1), 0 4px 8px rgba(0, 0, 0, 0.26);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 240ms var(--ease-out-expo), box-shadow 240ms var(--ease-out-expo);
+}
+
+.m-hero-book.is-active,
+.m-hero-book:focus-visible {
+  transform: translateY(-10px) rotate(-1.5deg);
+  box-shadow: 0 12px 18px rgba(0, 0, 0, 0.42), 0 0 0 1.5px #f5c77e;
+  outline: none;
+}
+
+.m-book-band {
+  width: 100%;
+  height: 4px;
+  border-radius: 1px;
+  background: rgba(250, 242, 228, 0.85);
+}
+
+.m-book-title {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: var(--font-serif);
+  font-size: clamp(0.68rem, 2.7vw, 0.78rem);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.m-book--navy {
+  background: #1d3557;
+  color: #faf5eb;
+}
+.m-book--navy .m-book-band {
+  background: #e5b25d;
+}
+
+.m-book--teal {
+  background: #25635d;
+  color: #faf5eb;
+}
+
+.m-book--terra {
+  background: #c4633e;
+  color: #faf5eb;
+}
+
+.m-book--amber {
+  background: #d08c2c;
+  color: #182432;
+}
+.m-book--amber .m-book-band {
+  background: rgba(24, 36, 50, 0.78);
+}
+
+.m-mini-spine {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 118px;
+  border-radius: 3px 3px 1px 1px;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.06em;
+  color: #f4efe6;
+  flex-shrink: 0;
+}
+
+.m-mini-spine--sage { background: #4f725d; height: 124px; }
+.m-mini-spine--steel { background: #4b7b93; height: 116px; }
+.m-mini-spine--slate { background: #324b61; height: 92px; }
+.m-mini-spine--rust { background: #8e4a36; height: 98px; }
+.m-mini-spine--cream { background: #e2d7c3; color: #253647; height: 86px; }
+.m-mini-spine--tilt { transform: rotate(168deg); margin-left: 4px; }
+
+.m-cabinet-plank {
+  height: 14px;
+  margin: 0 -2px;
+  background: linear-gradient(180deg, #7f553e 0%, #613f2d 72%, #452b1d 100%);
+}
+
+.m-cabinet-plank--bottom {
+  margin-bottom: 10px;
+}
+
+.m-shelf-bay--lower {
+  min-height: clamp(110px, 16dvh, 134px);
+  justify-content: space-between;
+  padding: 12px 12px 0;
+}
+
+.m-book-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 44%;
+}
+
+.m-stack-item {
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.5rem;
+  letter-spacing: 0.05em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.m-stack-item--terra { background: #c4633e; color: #faf5eb; width: 82%; }
+.m-stack-item--cream { background: #ddd2be; color: #2a3a4a; width: 92%; }
+.m-stack-item--navy { background: #253647; color: #ede6d8; }
+
+.m-lower-companions {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.m-shelf-camera {
+  width: 52px;
+  height: auto;
+  margin-bottom: 2px;
+  flex-shrink: 0;
+}
+
+.m-cabinet-legs {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  bottom: -18px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.m-cabinet-legs span {
+  width: 11px;
+  height: 18px;
+  background: #4a2f21;
+  border-radius: 0 0 2px 2px;
+}
+
+.m-bookshelf-hint {
+  margin-top: 14px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(44, 62, 82, 0.56);
+}
+
+/* --- Mobile Act 5: Cozy Lounge + Day-to-Night + Solid Coffee Table & Laptop --- */
+.m-lounge-stage {
+  transform-origin: 50% 62%;
+}
+
+.m-lounge-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+.m-lounge-wall {
+  flex: 0 0 60%;
+  background: linear-gradient(180deg, #efe7d8 0%, #e5dac7 100%);
+}
+
+.m-lounge-wainscot {
+  height: 26px;
+  background: linear-gradient(180deg, #d5c8b2 0%, #d5c8b2 22%, #dfd3be 22%, #dfd3be 78%, #5d3e2c 78%, #5d3e2c 100%);
+  flex-shrink: 0;
+}
+
+.m-lounge-floor {
+  position: relative;
+  flex: 1 1 auto;
+  background: linear-gradient(180deg, #6e4a35 0%, #4a3021 100%);
+  display: flex;
+  justify-content: center;
+  padding-top: 16px;
+}
+
+.m-lounge-rug {
+  width: 88%;
+  height: 92px;
+  border-radius: 6px;
+  background:
+    linear-gradient(180deg, transparent 22%, rgba(45, 67, 86, 0.24) 22%, rgba(45, 67, 86, 0.24) 26%, transparent 26%, transparent 70%, rgba(196, 99, 62, 0.34) 70%, rgba(196, 99, 62, 0.34) 76%, transparent 76%),
+    #e2d2b9;
+  border: 6px solid #d2be9f;
+}
+
+.m-night-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  background: rgba(11, 21, 40, 0.56);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.m-lounge-content {
+  justify-content: center;
+  padding-top: calc(clamp(18px, 4dvh, 36px) + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(clamp(82px, 12dvh, 112px) + env(safe-area-inset-bottom, 0px));
+  gap: clamp(32px, 6.5dvh, 58px);
+}
+
+.m-lounge-gallery {
+  position: relative;
+  z-index: 4;
+  width: min(94vw, 376px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 14px;
+}
+
+.m-cert-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  flex-shrink: 0;
+}
+
+.m-cert-mat {
+  display: block;
+  width: clamp(92px, 25vw, 112px);
+  aspect-ratio: 3 / 4;
+  padding: 6px;
+  background: #f8f3e8;
+  border: 6px solid #5d3e2d;
+  border-radius: 3px;
+  box-shadow: 0 10px 20px rgba(20, 14, 10, 0.24);
+  overflow: hidden;
+}
+
+.m-cert-mat img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.m-cert-badge {
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: #4e3526;
+  color: #f4ebd9;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.08em;
+}
+
+.m-clients-unit {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding-bottom: 18px;
+}
+
+.m-clients-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 4px;
+}
+
+.m-client-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 62px;
+  padding: 6px 4px 5px;
+  border-radius: 3px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.m-client-card img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+
+.m-client-card span {
+  font-family: var(--font-sans);
+  font-size: 0.52rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.m-client-card--ivory {
+  background: #faf6ee;
+  border: 1.2px solid #d3c7b3;
+  color: #3b4958;
+}
+
+.m-client-card--charcoal {
+  background: #1c2026;
+  border: 1.2px solid #373e49;
+  color: #d4af6a;
+}
+
+.m-client-card--indigo {
+  background: #333457;
+  border: 1.2px solid #252643;
+  color: #eaeaf4;
+}
+
+.m-clients-ledge {
+  height: 8px;
+  margin-top: -1px;
+  border-radius: 2px;
+  background: #63422f;
+  box-shadow: 0 5px 10px rgba(20, 14, 10, 0.22);
+}
+
+/* Lower Lounge Furniture + Solid Coffee Table & Open Laptop */
+.m-lounge-furniture {
+  width: min(96vw, 394px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  position: relative;
+  margin-bottom: clamp(4px, 2dvh, 18px);
+}
+
+.m-prop-chair {
+  width: clamp(92px, 26vw, 114px);
+  height: auto;
+  flex-shrink: 0;
+  margin-right: -14px;
+  position: relative;
+  z-index: 7;
+}
+
+.m-prop-plant {
+  width: clamp(48px, 14vw, 62px);
+  height: auto;
+  flex-shrink: 0;
+  margin-left: -10px;
+  z-index: 2;
+}
+
+.m-table-centerpiece {
+  position: relative;
+  z-index: 8;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.m-table-glow {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: 190px;
+  height: 64px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(156, 209, 232, 0.5) 0%, rgba(243, 198, 125, 0.26) 46%, rgba(15, 23, 42, 0) 74%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.m-table-top-items {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: -3px;
+}
+
+.m-open-laptop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.m-laptop-lid {
+  position: relative;
+  width: clamp(134px, 38vw, 162px);
+  aspect-ratio: 16 / 10;
+  padding: 5px;
+  border-radius: 7px 7px 2px 2px;
+  background: #1d2430;
+  border: 1.5px solid #3a4759;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.32);
+}
+
+.m-laptop-cam {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  border-radius: 50%;
+  background: #52637a;
+}
+
+.m-laptop-screen {
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  overflow: hidden;
+  background: linear-gradient(145deg, #19283b 0%, #253e54 55%, #3e4c5e 100%);
+  opacity: 0.32;
+  display: flex;
+  flex-direction: column;
+}
+
+.m-mini-os-bar {
+  height: 8px;
+  padding: 0 4px;
+  background: rgba(10, 15, 25, 0.78);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.m-mini-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #d9822b;
+}
+
+.m-mini-bar-pill {
+  width: 18px;
+  height: 2.5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.m-mini-os-wins {
+  position: relative;
+  flex: 1;
+}
+
+.m-mini-win {
+  position: absolute;
+  border-radius: 2px;
+  border: 0.8px solid rgba(255, 255, 255, 0.22);
+}
+
+.m-mini-win--1 { left: 8%; top: 12%; width: 42%; height: 48%; background: rgba(248, 250, 252, 0.16); }
+.m-mini-win--2 { right: 8%; top: 18%; width: 42%; height: 48%; background: rgba(248, 250, 252, 0.13); }
+.m-mini-win--3 { left: 26%; bottom: 10%; width: 46%; height: 46%; background: rgba(18, 22, 28, 0.56); border-color: rgba(212, 175, 106, 0.42); }
+
+.m-laptop-base {
+  width: calc(clamp(134px, 38vw, 162px) + 20px);
+  height: 7px;
+  border-radius: 2px 2px 6px 6px;
+  background: linear-gradient(180deg, #c4cdd8 0%, #8f9ba9 100%);
+  display: flex;
+  justify-content: center;
+}
+
+.m-laptop-notch {
+  width: 28px;
+  height: 2.5px;
+  border-radius: 0 0 2px 2px;
+  background: #64748b;
+}
+
+.m-prop-mug {
+  width: 28px;
+  height: auto;
+  flex-shrink: 0;
+  margin-bottom: 1px;
+}
+
+.m-coffee-table {
+  width: 100%;
+  max-width: 236px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.m-table-surface {
+  width: 100%;
+  height: 11px;
+  background: #8b5e44;
+  clip-path: polygon(5% 0%, 95% 0%, 100% 100%, 0% 100%);
+}
+
+.m-table-apron {
+  width: 100%;
+  height: 12px;
+  border-radius: 0 0 4px 4px;
+  background: #63412e;
+  box-shadow: 0 8px 16px rgba(20, 12, 8, 0.32);
+}
+
+.m-table-legs {
+  position: relative;
+  width: 82%;
+  height: 46px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.m-table-legs > span:first-child,
+.m-table-legs > span:last-child {
+  width: 7px;
+  height: 46px;
+  background: #4d3122;
+  border-radius: 0 0 3px 3px;
+}
+
+.m-table-legs > span:first-child {
+  transform: rotate(7deg);
+}
+
+.m-table-legs > span:last-child {
+  transform: rotate(-7deg);
+}
+
+.m-table-shelf-bar {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 16px;
+  height: 6px;
+  border-radius: 2px;
+  background: #5d3e2c;
+}
+
+/* ==========================================================================
    RESPONSIVE MOBILE PORTRAIT (≤ 767px)
    ========================================================================== */
 @media (max-width: 767px) {
+  .camera-rig {
+    will-change: auto;
+  }
+
   #scene-laptop {
-    padding: 10px 10px calc(76px + env(safe-area-inset-bottom, 0px));
+    padding:
+      calc(10px + env(safe-area-inset-top, 0px))
+      10px
+      calc(76px + env(safe-area-inset-bottom, 0px) + (100lvh - 100dvh));
+  }
+
+  #scene-finale {
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px) + (100lvh - 100dvh));
   }
 
   .laptop-stage-wrap {
     width: 100%;
     max-width: 420px;
-    height: min(76svh, 640px);
+    height: min(74dvh, 620px);
   }
 
   .laptop-bezel {
