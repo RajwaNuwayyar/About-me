@@ -1,8 +1,39 @@
 import { useEffect, useState } from 'react';
 
+function readMediaMatch(query) {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  try {
+    return window.matchMedia(query).matches;
+  } catch {
+    return false;
+  }
+}
+
+function subscribeMediaQuery(query, handler) {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return () => {};
+  }
+  try {
+    const mq = window.matchMedia(query);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', handler);
+      return () => mq.removeEventListener('change', handler);
+    }
+    if (typeof mq.addListener === 'function') {
+      mq.addListener(handler);
+      return () => mq.removeListener(handler);
+    }
+  } catch {
+    return () => {};
+  }
+  return () => {};
+}
+
 /**
- * Tracks debounced viewport dimensions and live prefers-reduced-motion state
- * so useGSAP() can cleanly rebuild camera scales & ScrollTrigger bounds on resize.
+ * Tracks debounced viewport dimensions (ignoring small vertical mobile URL-bar jitter),
+ * live prefers-reduced-motion state, and coarse-pointer (touch) detection.
  */
 export function useViewportResize(delay = 180) {
   const [viewport, setViewport] = useState(() => ({
@@ -11,9 +42,11 @@ export function useViewportResize(delay = 180) {
   }));
 
   const [reducedMotion, setReducedMotion] = useState(() =>
-    typeof window !== 'undefined'
-      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      : false
+    readMediaMatch('(prefers-reduced-motion: reduce)')
+  );
+
+  const [isCoarsePointer, setIsCoarsePointer] = useState(() =>
+    readMediaMatch('(pointer: coarse)')
   );
 
   useEffect(() => {
@@ -24,34 +57,32 @@ export function useViewportResize(delay = 180) {
         setViewport((prev) => {
           const nextW = window.innerWidth;
           const nextH = window.innerHeight;
-          if (prev.width === nextW && prev.height === nextH) return prev;
+          const widthChanged = prev.width !== nextW;
+          const heightJumped = Math.abs(nextH - prev.height) > 120;
+          // Ignore vertical address-bar expand/collapse on mobile to prevent scroll jumps
+          if (!widthChanged && !heightJumped) return prev;
           return { width: nextW, height: nextH };
         });
       }, delay);
     };
 
-    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const handleMotionChange = (e) => {
-      setReducedMotion(e.matches);
-    };
-
     window.addEventListener('resize', handleResize);
-    if (typeof mediaQuery.addEventListener === 'function') {
-      mediaQuery.addEventListener('change', handleMotionChange);
-    } else if (typeof mediaQuery.addListener === 'function') {
-      mediaQuery.addListener(handleMotionChange);
-    }
+    window.addEventListener('orientationchange', handleResize);
+    const unsubMotion = subscribeMediaQuery('(prefers-reduced-motion: reduce)', (e) => {
+      setReducedMotion(e.matches);
+    });
+    const unsubPointer = subscribeMediaQuery('(pointer: coarse)', (e) => {
+      setIsCoarsePointer(e.matches);
+    });
 
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener('resize', handleResize);
-      if (typeof mediaQuery.removeEventListener === 'function') {
-        mediaQuery.removeEventListener('change', handleMotionChange);
-      } else if (typeof mediaQuery.removeListener === 'function') {
-        mediaQuery.removeListener(handleMotionChange);
-      }
+      window.removeEventListener('orientationchange', handleResize);
+      unsubMotion();
+      unsubPointer();
     };
   }, [delay]);
 
-  return { viewport, reducedMotion };
+  return { viewport, reducedMotion, isCoarsePointer };
 }

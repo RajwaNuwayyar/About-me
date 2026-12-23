@@ -22,15 +22,29 @@ export function WallScene({
   onBookLeave,
   onBookToggle,
 }) {
+  const isFinePointer = () => {
+    try {
+      return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches;
+    } catch {
+      return false;
+    }
+  };
+
   const bookProps = (key, label) => ({
     className: `hero-book${activeBook === key ? ' is-active' : ''}`,
     'data-book': key,
     role: 'button',
     tabIndex: 0,
     'aria-label': label,
-    onMouseEnter: (e) => onBookHover(key, e.currentTarget),
-    onMouseLeave: onBookLeave,
-    onFocus: (e) => onBookHover(key, e.currentTarget),
+    onMouseEnter: (e) => {
+      if (isFinePointer()) onBookHover(key, e.currentTarget);
+    },
+    onMouseLeave: () => {
+      if (isFinePointer()) onBookLeave();
+    },
+    onFocus: (e) => {
+      if (isFinePointer()) onBookHover(key, e.currentTarget);
+    },
     onBlur: onBookLeave,
     onClick: (e) => {
       e.stopPropagation();
@@ -39,7 +53,7 @@ export function WallScene({
     onKeyDown: (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        onBookHover(key, e.currentTarget);
+        onBookToggle(key, e.currentTarget);
       }
     },
   });

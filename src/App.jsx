@@ -17,7 +17,13 @@ import { BookTooltip } from './components/BookTooltip';
 import { LightboxModal } from './components/LightboxModal';
 import { Toast } from './components/Toast';
 
-gsap.registerPlugin(ScrollTrigger, useGSAP);
+if (gsap && typeof gsap.registerPlugin === 'function') {
+  gsap.registerPlugin(ScrollTrigger, useGSAP);
+}
+if (ScrollTrigger && typeof ScrollTrigger.config === 'function') {
+  // Prevent iOS Safari / Android Chrome URL bar expand/collapse from recalculating pin offsets
+  ScrollTrigger.config({ ignoreMobileResize: true });
+}
 
 function clamp(v, min, max) {
   return Math.min(max, Math.max(min, v));
@@ -30,28 +36,55 @@ function applyCamera(el, cam) {
   gsap.set(el, { x: tx, y: ty, scale: cam.scale, force3D: true });
 }
 
-function computeResponsiveScales(vw, vh) {
-  const isNarrow = vw < 768;
-
+function computeCameraProfile(vw, vh, conditions) {
+  const { isMobilePortrait, isMobileLandscape } = conditions;
   const containScale = Math.min(vw / 1600, vh / 900);
-  const studioFullScale = isNarrow ? Math.max(containScale, vw / 1180) : Math.max(containScale * 1.03, vh / 920);
-  const deskZoomScale = isNarrow ? Math.max(vw / 420, 0.85) : Math.min(vw / 640, vh / 390);
 
-  const horizonFullBleedScale = Math.max(vw / 544, vh / 306) * 1.08;
-  const wallFullScale = isNarrow ? Math.max(containScale, vw / 1080) : Math.max(containScale * 1.04, vh / 900);
+  if (isMobilePortrait) {
+    // Dedicated portrait framing: zero cropped edges on 360px–430px phones
+    return {
+      deskZoomScale: Math.min((vw * 0.88) / 360, (vh * 0.44) / 340),
+      studioFullScale: (vw * 0.94) / 1180,
+      horizonStartCx: 836,
+      horizonFullBleedScale: Math.min(Math.max(vw / 544, vh / 306) * 1.04, 3.15),
+      wallShelfScale: (vw * 0.94) / 960,
+      bookshelfScale: (vw * 0.95) / 1040,
+      loungeCx: 740,
+      loungeScale: (vw * 0.96) / 1100,
+      // Cap laptop zoom scale on mobile to avoid excessive iOS Safari GPU tile allocation
+      laptopZoomScale: Math.min((vw * 0.92) / 256, 1.85),
+    };
+  }
 
+  if (isMobileLandscape) {
+    return {
+      deskZoomScale: Math.min(vw / 560, vh / 340),
+      studioFullScale: containScale * 0.98,
+      horizonStartCx: 800,
+      horizonFullBleedScale: Math.max(vw / 544, vh / 306) * 1.05,
+      wallShelfScale: containScale * 1.0,
+      bookshelfScale: containScale * 1.02,
+      loungeCx: 800,
+      loungeScale: containScale * 1.0,
+      laptopZoomScale: Math.min(Math.max((vw * 0.85) / 256, (vh * 0.72) / 154), 2.4),
+    };
+  }
+
+  // Tablet & Desktop — preserve exact approved Phase 1/2 framing
+  const wallFullScale = Math.max(containScale * 1.04, vh / 900);
   const targetScreenW = Math.min(vw * 0.92, 1140);
   const targetScreenH = Math.min(vh * 0.76, 650);
-  const laptopZoomScale = isNarrow
-    ? Math.max(targetScreenW / 256, (vh * 0.42) / 154)
-    : Math.max(targetScreenW / 256, targetScreenH / 154);
 
   return {
-    studioFullScale,
-    deskZoomScale,
-    horizonFullBleedScale,
-    wallFullScale,
-    laptopZoomScale,
+    deskZoomScale: Math.min(vw / 640, vh / 390),
+    studioFullScale: Math.max(containScale * 1.03, vh / 920),
+    horizonStartCx: 800,
+    horizonFullBleedScale: Math.max(vw / 544, vh / 306) * 1.08,
+    wallShelfScale: wallFullScale,
+    bookshelfScale: wallFullScale,
+    loungeCx: 800,
+    loungeScale: wallFullScale,
+    laptopZoomScale: Math.max(targetScreenW / 256, targetScreenH / 154),
   };
 }
 
@@ -75,8 +108,12 @@ export default function App() {
   const [bookTooltip, setBookTooltip] = useState({ book: null, visible: false, x: 0, y: 0 });
   const [toast, setToast] = useState({ message: 'Email copied to clipboard', visible: false });
 
-  const { viewport, reducedMotion } = useViewportResize(180);
-  const { scrollToTop } = useLenisScroll({ paused: Boolean(activeModal), reducedMotion });
+  const { viewport, reducedMotion, isCoarsePointer } = useViewportResize(180);
+  const { scrollToTop } = useLenisScroll({
+    paused: Boolean(activeModal),
+    reducedMotion,
+    isCoarsePointer,
+  });
 
   const hideBookTooltip = useCallback(() => {
     if (!bookTooltipVisibleRef.current) return;
@@ -87,28 +124,26 @@ export default function App() {
   const showBookTooltip = useCallback((bookKey, el) => {
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const x = clamp(rect.left + rect.width / 2, 140, window.innerWidth - 140);
-    const y = Math.max(84, rect.top - 6);
+    const x = clamp(rect.left + rect.width / 2, 132, window.innerWidth - 132);
+    const y = Math.max(88, rect.top - 6);
     bookTooltipVisibleRef.current = true;
     setBookTooltip({ book: bookKey, visible: true, x, y });
   }, []);
 
-  const toggleBookTooltip = useCallback(
-    (bookKey, el) => {
-      setBookTooltip((prev) => {
-        if (prev.visible && prev.book === bookKey) {
-          bookTooltipVisibleRef.current = false;
-          return { ...prev, visible: false };
-        }
-        const rect = el.getBoundingClientRect();
-        const x = clamp(rect.left + rect.width / 2, 140, window.innerWidth - 140);
-        const y = Math.max(84, rect.top - 6);
-        bookTooltipVisibleRef.current = true;
-        return { book: bookKey, visible: true, x, y };
-      });
-    },
-    []
-  );
+  const toggleBookTooltip = useCallback((bookKey, el) => {
+    if (!el) return;
+    setBookTooltip((prev) => {
+      if (prev.visible && prev.book === bookKey) {
+        bookTooltipVisibleRef.current = false;
+        return { ...prev, visible: false };
+      }
+      const rect = el.getBoundingClientRect();
+      const x = clamp(rect.left + rect.width / 2, 132, window.innerWidth - 132);
+      const y = Math.max(88, rect.top - 6);
+      bookTooltipVisibleRef.current = true;
+      return { book: bookKey, visible: true, x, y };
+    });
+  }, []);
 
   const openModal = useCallback(
     (key, triggerEl) => {
@@ -136,22 +171,26 @@ export default function App() {
       await navigator.clipboard.writeText(EMAIL_ADDRESS);
       showToast(`Email copied: ${EMAIL_ADDRESS}`);
     } catch {
-      const temp = document.createElement('textarea');
-      temp.value = EMAIL_ADDRESS;
-      temp.style.position = 'fixed';
-      temp.style.opacity = '0';
-      document.body.appendChild(temp);
-      temp.select();
-      document.execCommand('copy');
-      document.body.removeChild(temp);
-      showToast(`Email copied: ${EMAIL_ADDRESS}`);
+      try {
+        const temp = document.createElement('textarea');
+        temp.value = EMAIL_ADDRESS;
+        temp.style.position = 'fixed';
+        temp.style.opacity = '0';
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        document.body.removeChild(temp);
+      } catch {
+        // Clipboard unavailable — silently fall through to confirmation toast
+      }
+      showToast(`Email: ${EMAIL_ADDRESS}`);
     }
   }, [showToast]);
 
-  // Dismiss book tooltip on outside click or Escape
+  // Dismiss book tooltip on outside click/tap or Escape
   useEffect(() => {
     const handleDocClick = (e) => {
-      if (bookTooltipVisibleRef.current && !e.target.closest('.hero-book')) {
+      if (bookTooltipVisibleRef.current && !e.target?.closest?.('.hero-book')) {
         hideBookTooltip();
       }
     };
@@ -169,316 +208,357 @@ export default function App() {
     };
   }, [hideBookTooltip]);
 
-  // Master 7-Act GSAP ScrollTrigger Choreography
+  // Master 7-Act GSAP ScrollTrigger Choreography with gsap.matchMedia()
   useGSAP(
     () => {
       const runwayEl = runwayRef.current;
       const studioCameraEl = studioCameraRef.current;
       const wallCameraEl = wallCameraRef.current;
-      const subtitleBarEl = subtitleBarRef.current;
-      const subtitleTextEl = subtitleTextRef.current;
-      const termTypedEl = termTypedRef.current;
-      const termOutputEl = termOutputRef.current;
+      if (!runwayEl || !studioCameraEl || !wallCameraEl) return;
 
       const sceneIntro = runwayEl.querySelector('#scene-intro');
       const sceneStudio = runwayEl.querySelector('#scene-studio');
       const sceneWall = runwayEl.querySelector('#scene-wall');
       const sceneLaptop = runwayEl.querySelector('#scene-laptop');
       const sceneFinale = runwayEl.querySelector('#scene-finale');
+      if (!sceneIntro || !sceneStudio || !sceneWall || !sceneLaptop || !sceneFinale) return;
 
-      const S = computeResponsiveScales(viewport.width, viewport.height);
-      const studioCam = { cx: 800, cy: 468, scale: S.deskZoomScale };
-      const wallCam = { cx: 800, cy: 335, scale: S.horizonFullBleedScale };
+      const subtitleBarEl = subtitleBarRef.current;
+      const subtitleTextEl = subtitleTextRef.current;
+      const termTypedEl = termTypedRef.current;
+      const termOutputEl = termOutputRef.current;
 
-      // Reset ref guards on rebuild so initial state renders cleanly
-      activeSubIndexRef.current = -1;
-      lastTypedLenRef.current = -1;
-      lastOutputShownRef.current = false;
+      const mm = gsap.matchMedia();
 
-      const updateInteractiveLayers = (p) => {
-        sceneIntro.style.pointerEvents = p < 0.09 ? 'auto' : 'none';
-        sceneStudio.style.pointerEvents = p >= 0.235 && p < 0.385 ? 'auto' : 'none';
-        sceneWall.style.pointerEvents = p >= 0.445 && p < 0.725 ? 'auto' : 'none';
-        sceneLaptop.style.pointerEvents = p >= 0.735 && p < 0.878 ? 'auto' : 'none';
-        sceneFinale.style.pointerEvents = p >= 0.88 ? 'auto' : 'none';
+      mm.add(
+        {
+          isMobilePortrait: '(max-width: 767px)',
+          isMobileLandscape: '(max-height: 480px) and (min-width: 481px)',
+          isTablet: '(min-width: 768px) and (max-width: 1023px) and (min-height: 481px)',
+          isDesktop: '(min-width: 1024px) and (min-height: 481px)',
+          isCoarse: '(pointer: coarse)',
+          isReduced: '(prefers-reduced-motion: reduce)',
+        },
+        (context) => {
+          const conditions = context.conditions || {};
+          const { isCoarse, isReduced } = conditions;
+          const vw = window.innerWidth || viewport.width;
+          const vh = window.innerHeight || viewport.height;
 
-        if ((p < 0.47 || p > 0.575) && bookTooltipVisibleRef.current) {
-          bookTooltipVisibleRef.current = false;
-          setBookTooltip((prev) => ({ ...prev, visible: false }));
-        }
-      };
+          const P = computeCameraProfile(vw, vh, conditions);
+          const studioCam = { cx: 800, cy: 468, scale: P.deskZoomScale };
+          const wallCam = { cx: P.horizonStartCx, cy: 335, scale: P.horizonFullBleedScale };
 
-      const updateSubtitles = (p) => {
-        if (!subtitleBarEl || !subtitleTextEl) return;
+          activeSubIndexRef.current = -1;
+          lastTypedLenRef.current = -1;
+          lastOutputShownRef.current = false;
 
-        if (p < 0.102 || p >= 0.872) {
-          if (activeSubIndexRef.current !== -1) {
-            activeSubIndexRef.current = -1;
+          const updateInteractiveLayers = (p) => {
+            sceneIntro.style.pointerEvents = p < 0.09 ? 'auto' : 'none';
+            sceneStudio.style.pointerEvents = p >= 0.235 && p < 0.385 ? 'auto' : 'none';
+            sceneWall.style.pointerEvents = p >= 0.445 && p < 0.725 ? 'auto' : 'none';
+            sceneLaptop.style.pointerEvents = p >= 0.735 && p < 0.878 ? 'auto' : 'none';
+            sceneFinale.style.pointerEvents = p >= 0.88 ? 'auto' : 'none';
+
+            // Cull off-screen heavy SVG layers so iOS Safari & Android free GPU tiles immediately
+            sceneIntro.style.visibility = p < 0.12 ? 'visible' : 'hidden';
+            sceneStudio.style.visibility = p >= 0.04 && p < 0.41 ? 'visible' : 'hidden';
+            sceneWall.style.visibility = p >= 0.36 && p < 0.77 ? 'visible' : 'hidden';
+            sceneLaptop.style.visibility = p >= 0.72 && p < 0.89 ? 'visible' : 'hidden';
+            sceneFinale.style.visibility = p >= 0.87 ? 'visible' : 'hidden';
+
+            if ((p < 0.47 || p > 0.575) && bookTooltipVisibleRef.current) {
+              bookTooltipVisibleRef.current = false;
+              setBookTooltip((prev) => ({ ...prev, visible: false }));
+            }
+          };
+
+          const updateSubtitles = (p) => {
+            if (!subtitleBarEl || !subtitleTextEl) return;
+
+            if (p < 0.102 || p >= 0.872) {
+              if (activeSubIndexRef.current !== -1) {
+                activeSubIndexRef.current = -1;
+              }
+              subtitleBarEl.style.opacity = '0';
+              subtitleBarEl.style.transform = 'translateX(-50%) translateY(8px)';
+              return;
+            }
+
+            let foundIdx = -1;
+            let opacity = 0;
+
+            for (let i = 0; i < SUBTITLES.length; i++) {
+              const cue = SUBTITLES[i];
+              if (p >= cue.start && p <= cue.end) {
+                foundIdx = i;
+                const fadeLen = Math.min(0.011, (cue.end - cue.start) * 0.22);
+                const fadeIn = clamp((p - cue.start) / fadeLen, 0, 1);
+                const fadeOut = clamp((cue.end - p) / fadeLen, 0, 1);
+                opacity = Math.min(fadeIn, fadeOut);
+                break;
+              }
+            }
+
+            if (foundIdx !== -1) {
+              if (foundIdx !== activeSubIndexRef.current) {
+                activeSubIndexRef.current = foundIdx;
+                subtitleTextEl.textContent = SUBTITLES[foundIdx].text;
+              }
+              const lift = (1 - opacity) * 6;
+              subtitleBarEl.style.opacity = opacity.toFixed(3);
+              subtitleBarEl.style.transform = `translateX(-50%) translateY(${lift.toFixed(1)}px)`;
+            } else {
+              subtitleBarEl.style.opacity = '0';
+              subtitleBarEl.style.transform = 'translateX(-50%) translateY(6px)';
+            }
+          };
+
+          const updateTerminalScrub = (p) => {
+            if (!termTypedEl || !termOutputEl) return;
+
+            const start = 0.852;
+            const end = 0.872;
+            const ratio = clamp((p - start) / (end - start), 0, 1);
+            const charCount = Math.round(ratio * TERMINAL_CMD.length);
+
+            if (charCount !== lastTypedLenRef.current) {
+              lastTypedLenRef.current = charCount;
+              termTypedEl.textContent = TERMINAL_CMD.slice(0, charCount);
+            }
+
+            const showOutput = p >= 0.874 && p < 0.883;
+            if (showOutput !== lastOutputShownRef.current) {
+              lastOutputShownRef.current = showOutput;
+              termOutputEl.textContent = showOutput ? "rm: removing './contact-page'..." : '';
+            }
+          };
+
+          // Defensive SVG stroke initialization (pathLength="1" with safe length guards)
+          const wirePaths = gsap.utils.toArray('#desk-wireframe .wire-path');
+          if (wirePaths.length > 0) {
+            gsap.set(wirePaths, { strokeDasharray: 1, strokeDashoffset: 1 });
           }
-          subtitleBarEl.style.opacity = '0';
-          subtitleBarEl.style.transform = 'translateX(-50%) translateY(8px)';
-          return;
-        }
-
-        let foundIdx = -1;
-        let opacity = 0;
-
-        for (let i = 0; i < SUBTITLES.length; i++) {
-          const cue = SUBTITLES[i];
-          if (p >= cue.start && p <= cue.end) {
-            foundIdx = i;
-            const fadeLen = Math.min(0.011, (cue.end - cue.start) * 0.22);
-            const fadeIn = clamp((p - cue.start) / fadeLen, 0, 1);
-            const fadeOut = clamp((cue.end - p) / fadeLen, 0, 1);
-            opacity = Math.min(fadeIn, fadeOut);
-            break;
+          const helloPath = runwayEl.querySelector('#hello-path');
+          if (helloPath) {
+            gsap.set(helloPath, { strokeDasharray: 1, strokeDashoffset: 1 });
           }
-        }
+          gsap.set('#hello-dot', { opacity: 0, scale: 0.4, transformOrigin: '50% 50%' });
 
-        if (foundIdx !== -1) {
-          if (foundIdx !== activeSubIndexRef.current) {
-            activeSubIndexRef.current = foundIdx;
-            subtitleTextEl.textContent = SUBTITLES[foundIdx].text;
+          // Initial scene states
+          gsap.set(sceneIntro, { opacity: 1 });
+          gsap.set('#intro-content', { opacity: 1, y: 0 });
+          gsap.set(sceneStudio, { opacity: 0 });
+          gsap.set('#studio-blueprint-bg', { opacity: 1 });
+          gsap.set('#studio-room-bg', { opacity: 0 });
+          gsap.set('#desk-wireframe', { opacity: 1 });
+          gsap.set('#desk-color', { opacity: 0 });
+          gsap.set('#studio-surroundings', { opacity: 0 });
+
+          gsap.set('#sky-sweep', { opacity: 0, yPercent: 100 });
+          gsap.set(sceneWall, { opacity: 0 });
+          gsap.set('#horizon-clouds-back', { x: -32 });
+          gsap.set('#horizon-clouds-front', { x: 26 });
+          gsap.set('#horizon-balloon', { x: -16, y: 26 });
+          gsap.set('#night-ambient-overlay', { opacity: 0 });
+          gsap.set('#lamp-light-cone', { opacity: 0 });
+          gsap.set('#laptop-table-glow', { opacity: 0 });
+          gsap.set('#lounge-laptop-screen-glow', { opacity: 0.25 });
+
+          gsap.set(sceneLaptop, { opacity: 0 });
+          gsap.set('#win-man2', { opacity: 0, y: 28, scale: 0.94 });
+          gsap.set('#win-ahmad', { opacity: 0, y: 32, scale: 0.94 });
+          gsap.set('#win-yokbangun', { opacity: 0, y: 36, scale: 0.94 });
+          gsap.set('#terminal-window', { opacity: 0, scale: 0.9, y: 20 });
+          gsap.set('#glitch-flash', { opacity: 0 });
+          gsap.set(sceneFinale, { opacity: 0 });
+          gsap.set('.finale-inner', { opacity: 0, y: 12 });
+
+          applyCamera(studioCameraEl, studioCam);
+          applyCamera(wallCameraEl, wallCam);
+
+          // Master Timeline spanning exact 0 → 100 timeline units
+          const masterTL = gsap.timeline({ defaults: { ease: 'none' } });
+
+          // ACT 1 (0 → 10): Minimalist Intro Dissolve
+          masterTL.to('#intro-content', { y: -72, opacity: 0, duration: 7.5, ease: 'power2.inOut' }, 1.2);
+          masterTL.to(sceneStudio, { opacity: 1, duration: 4.5, ease: 'power1.inOut' }, 6.0);
+          masterTL.to(sceneIntro, { opacity: 0, duration: 4.0, ease: 'power1.inOut' }, 6.5);
+
+          // ACT 2 (10 → 24): Wireframe-to-Color Maker's Desk + Cursive "hello"
+          if (wirePaths.length > 0) {
+            masterTL.to(
+              wirePaths,
+              {
+                strokeDashoffset: 0,
+                duration: 4.2,
+                stagger: { amount: 2.3, from: 'start' },
+                ease: 'power2.out',
+              },
+              10.2
+            );
           }
-          const lift = (1 - opacity) * 6;
-          subtitleBarEl.style.opacity = opacity.toFixed(3);
-          subtitleBarEl.style.transform = `translateX(-50%) translateY(${lift.toFixed(1)}px)`;
-        } else {
-          subtitleBarEl.style.opacity = '0';
-          subtitleBarEl.style.transform = 'translateX(-50%) translateY(6px)';
+          masterTL.to('#desk-color', { opacity: 1, duration: 3.4, ease: 'power2.inOut' }, 16.4);
+          masterTL.to('#studio-room-bg', { opacity: 1, duration: 3.6, ease: 'power2.inOut' }, 16.4);
+          masterTL.to('#studio-blueprint-bg', { opacity: 0, duration: 3.6, ease: 'power2.inOut' }, 16.4);
+          masterTL.to('#desk-wireframe', { opacity: 0, duration: 2.8, ease: 'power1.out' }, 17.5);
+          if (helloPath) {
+            masterTL.to(helloPath, { strokeDashoffset: 0, duration: 4.4, ease: 'power1.inOut' }, 18.8);
+          }
+          masterTL.to('#hello-dot', { opacity: 1, scale: 1, duration: 0.7, ease: 'back.out(2)' }, 23.0);
+
+          // ACT 3 (24 → 38): Seamless Camera Zoom-Out — The Dual-World Studio
+          masterTL.to(
+            studioCam,
+            {
+              cx: 800,
+              cy: 465,
+              scale: P.studioFullScale,
+              duration: 7.5,
+              ease: 'power2.inOut',
+              onUpdate: () => applyCamera(studioCameraEl, studioCam),
+            },
+            24.2
+          );
+          masterTL.to('#studio-surroundings', { opacity: 1, duration: 5.5, ease: 'power2.out' }, 25.4);
+
+          // Atmospheric Sky Sweep Transition (36.5 → 40.5)
+          masterTL.fromTo(
+            '#sky-sweep',
+            { yPercent: 100, opacity: 1 },
+            { yPercent: 0, opacity: 1, duration: 2.6, ease: 'power2.inOut' },
+            36.5
+          );
+          masterTL.set(sceneWall, { opacity: 1 }, 38.7);
+          masterTL.set(sceneStudio, { opacity: 0 }, 38.9);
+          masterTL.to('#sky-sweep', { yPercent: -100, opacity: 0, duration: 2.6, ease: 'power2.inOut' }, 39.0);
+
+          // ACT 4 (38 → 54): Golden-Hour Horizon → Match-Cut Pull-Back → Bookshelf Pan
+          masterTL.to('#horizon-clouds-back', { x: 42, duration: 10.5, ease: 'none' }, 38.2);
+          masterTL.to('#horizon-clouds-front', { x: -38, duration: 10.5, ease: 'none' }, 38.2);
+          masterTL.to('#horizon-balloon', { x: 24, y: -34, duration: 10.5, ease: 'sine.inOut' }, 38.2);
+
+          masterTL.to(
+            wallCam,
+            {
+              cx: 800,
+              cy: 416,
+              scale: P.wallShelfScale,
+              duration: 4.5,
+              ease: 'power2.inOut',
+              onUpdate: () => applyCamera(wallCameraEl, wallCam),
+            },
+            43.0
+          );
+
+          masterTL.to(
+            wallCam,
+            {
+              cx: 800,
+              cy: 1368,
+              scale: P.bookshelfScale,
+              duration: 4.6,
+              ease: 'power1.inOut',
+              onUpdate: () => applyCamera(wallCameraEl, wallCam),
+            },
+            48.4
+          );
+
+          // ACT 5 (54 → 70): Continuous Pan to Cozy Lounge + Day-to-Night Lighting Shift
+          masterTL.to(
+            wallCam,
+            {
+              cx: P.loungeCx,
+              cy: 2385,
+              scale: P.loungeScale,
+              duration: 5.0,
+              ease: 'power1.inOut',
+              onUpdate: () => applyCamera(wallCameraEl, wallCam),
+            },
+            55.0
+          );
+
+          masterTL.to('#night-ambient-overlay', { opacity: 0.58, duration: 7.4, ease: 'power1.inOut' }, 61.2);
+          masterTL.to('#lamp-light-cone', { opacity: 0.9, duration: 4.8, ease: 'power2.out' }, 63.2);
+          masterTL.to('#lounge-laptop-screen-glow', { opacity: 1, duration: 4.5, ease: 'power2.out' }, 63.6);
+          masterTL.to('#laptop-table-glow', { opacity: 0.85, duration: 4.8, ease: 'power2.out' }, 63.8);
+
+          // ACT 6 (70 → 88): Zoom-In to Laptop Screen → 3 OS Windows → Terminal Twist
+          masterTL.to(
+            wallCam,
+            {
+              cx: 780,
+              cy: 2487,
+              scale: P.laptopZoomScale,
+              duration: 5.4,
+              ease: 'power2.inOut',
+              onUpdate: () => applyCamera(wallCameraEl, wallCam),
+            },
+            70.0
+          );
+
+          masterTL.to(sceneLaptop, { opacity: 1, duration: 2.0, ease: 'power1.inOut' }, 73.6);
+          masterTL.set(sceneWall, { opacity: 0 }, 75.7);
+
+          masterTL.to('#win-man2', { opacity: 1, y: 0, scale: 1, duration: 2.4, ease: 'power3.out' }, 75.8);
+          masterTL.to('#win-ahmad', { opacity: 1, y: 0, scale: 1, duration: 2.4, ease: 'power3.out' }, 78.6);
+          masterTL.to('#win-yokbangun', { opacity: 1, y: 0, scale: 1, duration: 2.4, ease: 'power3.out' }, 81.4);
+
+          masterTL.to(
+            ['#win-man2', '#win-ahmad', '#win-yokbangun'],
+            { opacity: 0.3, scale: 0.97, duration: 1.4, ease: 'power2.out' },
+            84.3
+          );
+          masterTL.to('#terminal-window', { opacity: 1, scale: 1, y: 0, duration: 1.2, ease: 'power3.out' }, 84.4);
+
+          masterTL.to('#glitch-flash', { opacity: 0.92, duration: 0.14 }, 87.85);
+          masterTL.to('#glitch-flash', { opacity: 0.18, duration: 0.1 }, 87.99);
+          masterTL.to('#glitch-flash', { opacity: 1, duration: 0.12 }, 88.09);
+
+          // ACT 7 (88 → 100): Instant Matte-Black Error Twist & Clean Contact Finale
+          masterTL.set(sceneLaptop, { opacity: 0 }, 88.22);
+          masterTL.set(sceneFinale, { opacity: 1 }, 88.22);
+          masterTL.to('#glitch-flash', { opacity: 0, duration: 0.28 }, 88.24);
+          masterTL.to('.finale-inner', { opacity: 1, y: 0, duration: 1.6, ease: 'power2.out' }, 88.35);
+
+          masterTL.to({}, { duration: 10.0 }, 90.0);
+
+          // Responsive scrub: crisp native-synced 0.5 on touch devices, velvety 0.9 on desktop
+          const trigger = ScrollTrigger.create({
+            trigger: runwayEl,
+            start: 'top top',
+            end: 'bottom bottom',
+            scrub: isReduced ? true : isCoarse ? 0.5 : 0.9,
+            animation: masterTL,
+            onUpdate: (self) => {
+              const p = self.progress;
+              updateInteractiveLayers(p);
+              updateSubtitles(p);
+              updateTerminalScrub(p);
+            },
+          });
+
+          const syncNow = () => {
+            const pNow = trigger.progress;
+            updateInteractiveLayers(pNow);
+            updateSubtitles(pNow);
+            updateTerminalScrub(pNow);
+          };
+          syncNow();
+
+          const rafId = window.requestAnimationFrame(() => {
+            ScrollTrigger.refresh();
+            syncNow();
+          });
+
+          return () => {
+            window.cancelAnimationFrame(rafId);
+          };
         }
-      };
-
-      const updateTerminalScrub = (p) => {
-        if (!termTypedEl || !termOutputEl) return;
-
-        const start = 0.852;
-        const end = 0.872;
-        const ratio = clamp((p - start) / (end - start), 0, 1);
-        const charCount = Math.round(ratio * TERMINAL_CMD.length);
-
-        if (charCount !== lastTypedLenRef.current) {
-          lastTypedLenRef.current = charCount;
-          termTypedEl.textContent = TERMINAL_CMD.slice(0, charCount);
-        }
-
-        const showOutput = p >= 0.874 && p < 0.883;
-        if (showOutput !== lastOutputShownRef.current) {
-          lastOutputShownRef.current = showOutput;
-          termOutputEl.textContent = showOutput ? "rm: removing './contact-page'..." : '';
-        }
-      };
-
-      // Reset initial SVG stroke states
-      const wirePaths = gsap.utils.toArray('#desk-wireframe .wire-path');
-      gsap.set(wirePaths, { strokeDasharray: 1, strokeDashoffset: 1 });
-      gsap.set('#hello-path', { strokeDasharray: 1, strokeDashoffset: 1 });
-      gsap.set('#hello-dot', { opacity: 0, scale: 0.4, transformOrigin: '50% 50%' });
-
-      // Initial scene states
-      gsap.set('#scene-intro', { opacity: 1 });
-      gsap.set('#intro-content', { opacity: 1, y: 0 });
-      gsap.set('#scene-studio', { opacity: 0 });
-      gsap.set('#studio-blueprint-bg', { opacity: 1 });
-      gsap.set('#studio-room-bg', { opacity: 0 });
-      gsap.set('#desk-wireframe', { opacity: 1 });
-      gsap.set('#desk-color', { opacity: 0 });
-      gsap.set('#studio-surroundings', { opacity: 0 });
-
-      gsap.set('#sky-sweep', { opacity: 0, yPercent: 100 });
-      gsap.set('#scene-wall', { opacity: 0 });
-      gsap.set('#horizon-clouds-back', { x: -32 });
-      gsap.set('#horizon-clouds-front', { x: 26 });
-      gsap.set('#horizon-balloon', { x: -16, y: 26 });
-      gsap.set('#night-ambient-overlay', { opacity: 0 });
-      gsap.set('#lamp-light-cone', { opacity: 0 });
-      gsap.set('#laptop-table-glow', { opacity: 0 });
-      gsap.set('#lounge-laptop-screen-glow', { opacity: 0.25 });
-
-      gsap.set('#scene-laptop', { opacity: 0 });
-      gsap.set('#win-man2', { opacity: 0, y: 34, scale: 0.92 });
-      gsap.set('#win-ahmad', { opacity: 0, y: 38, scale: 0.92 });
-      gsap.set('#win-yokbangun', { opacity: 0, y: 42, scale: 0.92 });
-      gsap.set('#terminal-window', { opacity: 0, scale: 0.88, y: 22 });
-      gsap.set('#glitch-flash', { opacity: 0 });
-      gsap.set('#scene-finale', { opacity: 0 });
-      gsap.set('.finale-inner', { opacity: 0, y: 12 });
-
-      applyCamera(studioCameraEl, studioCam);
-      applyCamera(wallCameraEl, wallCam);
-
-      // Master Timeline spanning exact 0 → 100 timeline units
-      const masterTL = gsap.timeline({ defaults: { ease: 'none' } });
-
-      // ACT 1 (0 → 10): Minimalist Intro Dissolve
-      masterTL.to('#intro-content', { y: -72, opacity: 0, duration: 7.5, ease: 'power2.inOut' }, 1.2);
-      masterTL.to('#scene-studio', { opacity: 1, duration: 4.5, ease: 'power1.inOut' }, 6.0);
-      masterTL.to('#scene-intro', { opacity: 0, duration: 4.0, ease: 'power1.inOut' }, 6.5);
-
-      // ACT 2 (10 → 24): Wireframe-to-Color Maker's Desk + Cursive "hello"
-      masterTL.to(
-        wirePaths,
-        {
-          strokeDashoffset: 0,
-          duration: 4.2,
-          stagger: { amount: 2.3, from: 'start' },
-          ease: 'power2.out',
-        },
-        10.2
       );
-      masterTL.to('#desk-color', { opacity: 1, duration: 3.4, ease: 'power2.inOut' }, 16.4);
-      masterTL.to('#studio-room-bg', { opacity: 1, duration: 3.6, ease: 'power2.inOut' }, 16.4);
-      masterTL.to('#studio-blueprint-bg', { opacity: 0, duration: 3.6, ease: 'power2.inOut' }, 16.4);
-      masterTL.to('#desk-wireframe', { opacity: 0, duration: 2.8, ease: 'power1.out' }, 17.5);
-      masterTL.to('#hello-path', { strokeDashoffset: 0, duration: 4.4, ease: 'power1.inOut' }, 18.8);
-      masterTL.to('#hello-dot', { opacity: 1, scale: 1, duration: 0.7, ease: 'back.out(2)' }, 23.0);
-
-      // ACT 3 (24 → 38): Seamless Camera Zoom-Out — The Dual-World Studio
-      masterTL.to(
-        studioCam,
-        {
-          cx: 800,
-          cy: 465,
-          scale: S.studioFullScale,
-          duration: 7.5,
-          ease: 'power2.inOut',
-          onUpdate: () => applyCamera(studioCameraEl, studioCam),
-        },
-        24.2
-      );
-      masterTL.to('#studio-surroundings', { opacity: 1, duration: 5.5, ease: 'power2.out' }, 25.4);
-
-      // Atmospheric Sky Sweep Transition (36.5 → 40.5)
-      masterTL.fromTo(
-        '#sky-sweep',
-        { yPercent: 100, opacity: 1 },
-        { yPercent: 0, opacity: 1, duration: 2.6, ease: 'power2.inOut' },
-        36.5
-      );
-      masterTL.set('#scene-wall', { opacity: 1 }, 38.7);
-      masterTL.set('#scene-studio', { opacity: 0 }, 38.9);
-      masterTL.to('#sky-sweep', { yPercent: -100, opacity: 0, duration: 2.6, ease: 'power2.inOut' }, 39.0);
-
-      // ACT 4 (38 → 54): Golden-Hour Horizon → Match-Cut Pull-Back → Bookshelf Pan
-      masterTL.to('#horizon-clouds-back', { x: 42, duration: 10.5, ease: 'none' }, 38.2);
-      masterTL.to('#horizon-clouds-front', { x: -38, duration: 10.5, ease: 'none' }, 38.2);
-      masterTL.to('#horizon-balloon', { x: 24, y: -34, duration: 10.5, ease: 'sine.inOut' }, 38.2);
-
-      masterTL.to(
-        wallCam,
-        {
-          cx: 800,
-          cy: 416,
-          scale: S.wallFullScale,
-          duration: 4.5,
-          ease: 'power2.inOut',
-          onUpdate: () => applyCamera(wallCameraEl, wallCam),
-        },
-        43.0
-      );
-
-      masterTL.to(
-        wallCam,
-        {
-          cx: 800,
-          cy: 1368,
-          scale: S.wallFullScale,
-          duration: 4.6,
-          ease: 'power1.inOut',
-          onUpdate: () => applyCamera(wallCameraEl, wallCam),
-        },
-        48.4
-      );
-
-      // ACT 5 (54 → 70): Continuous Pan to Cozy Lounge + Day-to-Night Lighting Shift
-      masterTL.to(
-        wallCam,
-        {
-          cx: 800,
-          cy: 2385,
-          scale: S.wallFullScale,
-          duration: 5.0,
-          ease: 'power1.inOut',
-          onUpdate: () => applyCamera(wallCameraEl, wallCam),
-        },
-        55.0
-      );
-
-      masterTL.to('#night-ambient-overlay', { opacity: 0.58, duration: 7.4, ease: 'power1.inOut' }, 61.2);
-      masterTL.to('#lamp-light-cone', { opacity: 0.9, duration: 4.8, ease: 'power2.out' }, 63.2);
-      masterTL.to('#lounge-laptop-screen-glow', { opacity: 1, duration: 4.5, ease: 'power2.out' }, 63.6);
-      masterTL.to('#laptop-table-glow', { opacity: 0.85, duration: 4.8, ease: 'power2.out' }, 63.8);
-
-      // ACT 6 (70 → 88): Zoom-In to Laptop Screen → 3 OS Windows → Terminal Twist
-      masterTL.to(
-        wallCam,
-        {
-          cx: 780,
-          cy: 2487,
-          scale: S.laptopZoomScale,
-          duration: 5.4,
-          ease: 'power2.inOut',
-          onUpdate: () => applyCamera(wallCameraEl, wallCam),
-        },
-        70.0
-      );
-
-      masterTL.to('#scene-laptop', { opacity: 1, duration: 2.0, ease: 'power1.inOut' }, 73.6);
-      masterTL.set('#scene-wall', { opacity: 0 }, 75.7);
-
-      masterTL.to('#win-man2', { opacity: 1, y: 0, scale: 1, duration: 2.4, ease: 'power3.out' }, 75.8);
-      masterTL.to('#win-ahmad', { opacity: 1, y: 0, scale: 1, duration: 2.4, ease: 'power3.out' }, 78.6);
-      masterTL.to('#win-yokbangun', { opacity: 1, y: 0, scale: 1, duration: 2.4, ease: 'power3.out' }, 81.4);
-
-      masterTL.to(
-        ['#win-man2', '#win-ahmad', '#win-yokbangun'],
-        { opacity: 0.3, scale: 0.97, duration: 1.4, ease: 'power2.out' },
-        84.3
-      );
-      masterTL.to('#terminal-window', { opacity: 1, scale: 1, y: 0, duration: 1.2, ease: 'power3.out' }, 84.4);
-
-      masterTL.to('#glitch-flash', { opacity: 0.92, duration: 0.14 }, 87.85);
-      masterTL.to('#glitch-flash', { opacity: 0.18, duration: 0.1 }, 87.99);
-      masterTL.to('#glitch-flash', { opacity: 1, duration: 0.12 }, 88.09);
-
-      // ACT 7 (88 → 100): Instant Matte-Black Error Twist & Clean Contact Finale
-      masterTL.set('#scene-laptop', { opacity: 0 }, 88.22);
-      masterTL.set('#scene-finale', { opacity: 1 }, 88.22);
-      masterTL.to('#glitch-flash', { opacity: 0, duration: 0.28 }, 88.24);
-      masterTL.to('.finale-inner', { opacity: 1, y: 0, duration: 1.6, ease: 'power2.out' }, 88.35);
-
-      masterTL.to({}, { duration: 10.0 }, 90.0);
-
-      const trigger = ScrollTrigger.create({
-        trigger: runwayEl,
-        start: 'top top',
-        end: 'bottom bottom',
-        scrub: reducedMotion ? true : 0.9,
-        animation: masterTL,
-        onUpdate: (self) => {
-          const p = self.progress;
-          updateInteractiveLayers(p);
-          updateSubtitles(p);
-          updateTerminalScrub(p);
-        },
-      });
-
-      // Immediately sync current scroll progress after mount or resize
-      const syncNow = () => {
-        const pNow = trigger.progress;
-        updateInteractiveLayers(pNow);
-        updateSubtitles(pNow);
-        updateTerminalScrub(pNow);
-      };
-      syncNow();
-
-      const rafId = window.requestAnimationFrame(() => {
-        ScrollTrigger.refresh();
-        syncNow();
-      });
 
       return () => {
-        window.cancelAnimationFrame(rafId);
+        mm.revert();
       };
     },
     {

@@ -4,48 +4,62 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
 /**
- * Initializes Lenis Smooth Scroll tightly synced with GSAP's ticker and ScrollTrigger.
- * Cleans up safely under React 19 StrictMode so no duplicate RAF loops ever spawn.
+ * Initializes Lenis Smooth Scroll on fine-pointer desktop devices only.
+ * On coarse-pointer touch devices (Android/iOS) or reduced motion, native
+ * momentum scrolling drives ScrollTrigger directly with zero swipe lag.
  */
-export function useLenisScroll({ paused = false, reducedMotion = false } = {}) {
+export function useLenisScroll({ paused = false, reducedMotion = false, isCoarsePointer = false } = {}) {
   const lenisRef = useRef(null);
 
   useEffect(() => {
     const onNativeScroll = () => {
-      ScrollTrigger.update();
+      if (ScrollTrigger && typeof ScrollTrigger.update === 'function') {
+        ScrollTrigger.update();
+      }
     };
     window.addEventListener('scroll', onNativeScroll, { passive: true });
 
-    if (reducedMotion) {
+    if (reducedMotion || isCoarsePointer || typeof Lenis !== 'function') {
       lenisRef.current = null;
       return () => {
         window.removeEventListener('scroll', onNativeScroll);
       };
     }
 
-    const lenis = new Lenis({
-      lerp: 0.085,
-      smoothWheel: true,
-      wheelMultiplier: 0.85,
-      touchMultiplier: 1.15,
-    });
-    lenisRef.current = lenis;
+    let lenis = null;
+    let tickerFn = null;
 
-    lenis.on('scroll', ScrollTrigger.update);
+    try {
+      lenis = new Lenis({
+        lerp: 0.085,
+        smoothWheel: true,
+        syncTouch: false,
+        wheelMultiplier: 0.85,
+      });
+      lenisRef.current = lenis;
 
-    const tickerFn = (time) => {
-      lenis.raf(time * 1000);
-    };
-    gsap.ticker.add(tickerFn);
-    gsap.ticker.lagSmoothing(0);
+      lenis.on('scroll', onNativeScroll);
+
+      tickerFn = (time) => {
+        lenis?.raf(time * 1000);
+      };
+      gsap.ticker.add(tickerFn);
+      gsap.ticker.lagSmoothing(0);
+    } catch {
+      lenisRef.current = null;
+    }
 
     return () => {
       window.removeEventListener('scroll', onNativeScroll);
-      gsap.ticker.remove(tickerFn);
-      lenis.destroy();
+      if (tickerFn) {
+        gsap.ticker.remove(tickerFn);
+      }
+      if (lenis && typeof lenis.destroy === 'function') {
+        lenis.destroy();
+      }
       lenisRef.current = null;
     };
-  }, [reducedMotion]);
+  }, [reducedMotion, isCoarsePointer]);
 
   useEffect(() => {
     const lenis = lenisRef.current;
